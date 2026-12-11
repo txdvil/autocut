@@ -1,0 +1,114 @@
+# AutoCut — konteks proyek untuk Claude Code
+
+Baca file ini dulu setiap sesi. Bahasa kerja: **Indonesia**.
+
+## Apa ini
+Tool milik Thommy (YouTube **GwiGwi** / gwigwicom: review gadget, VO ElevenLabs + B-roll, edit di Premiere).
+AutoCut menyusun rough cut B-roll otomatis dari VO → file **XML FCP7 (xmeml v4)** yang di-import ke Premiere.
+
+Alur: VO ditranskrip per kata (`transcript.json`, Whisper lokal) → dipecah jadi beat (`beats.json`) →
+footage dianalisis AI vision per frame tiap 2 dtk (cache `<folder footage>/_autocut_index/`) →
+AI memilih momen klip per beat (`plan.json`) → XML + `laporan.html`.
+
+## Lingkungan user
+- Windows, **Adobe Premiere 2027 (v27.0.0, UXP 9.4)**, Python **3.12** (3.15 juga terpasang tapi TIDAK didukung
+  onnxruntime; `findpy.bat` mencari 3.12/3.13/3.11/3.10), GPU NVIDIA (`install-gpu.bat` untuk cuBLAS/cuDNN).
+- Dipakai lewat **aplikasi browser**: `AutoCut.vbs` (tanpa jendela, sejak v0.9.4) atau `AutoCut.bat` (dengan
+  jendela hitam, untuk melihat error) → server lokal http://127.0.0.1:8765. Log mode tanpa jendela: `autocut_app.log`.
+- AI: **Classai Router** (`https://router.classai.id`, format Anthropic Messages, key `sk_live_…`) dengan
+  `claude-haiku-5.5` (analisis footage, vision, thinking dimatikan) + `claude-sonnet-5.5` (pemilih shot).
+  Tes koneksi (teks + gambar) sudah LOLOS di PC user. Provider lain: Anthropic resmi, OpenAI, Gemini, Ollama, mock.
+- Footage: Lumix 6K (5952x3968, 3:2) dan 4K, DJI Osmo. Folder proyek contoh `D:\Video 2026\Okt\Itel 300\...`,
+  template `D:\Video 2026\1 Template Utama Full Review\`, project contoh `full_review_poco_f9_pro_1.prproj`.
+
+## Struktur kode
+| File | Isi |
+|---|---|
+| `autocut.py` | CLI/pipeline: `--step index\|transcribe\|learn\|learn_edit\|test_ai`, `--storyboard`, `--prproj`, `--reindex`, `--retranscribe` |
+| `app.py`, `web/index.html` | Aplikasi browser: proyek, template, gaya editing, log live, tombol Keluar, `/api/ping`, `/api/quit`, mode `--hidden` |
+| `autocut_lib/config.py` | default config + resolve path (relatif ke file config) |
+| `media.py` | ffprobe/ffmpeg, rotasi, deteksi cut (`_NO_WINDOW` untuk subprocess di Windows) |
+| `providers.py` | Anthropic/OpenAI/Gemini/Ollama/Mock via HTTP; Base URL (`api_keys.anthropic_url`/`openai_url`, atau `base_url`/`api_key` per AI); retry 429 + Retry-After; hitung token & biaya |
+| `aitest.py` | Tes koneksi AI (teks + gambar warna acak + 1 frame footage) |
+| `transcribe.py` | Whisper lokal (audio via FFmpeg), fallback CPU, hook DLL CUDA; engine `json` untuk tes |
+| `beats.py` | pecah VO jadi beat; `merge_number_tokens`, `no_cut_after` (angka\|satuan, Rp\|angka, "240 x 296") |
+| `indexer.py` | analisis footage + sinyal teknis (goyang/blur) per 0,5 dtk; multi-folder; orientasi |
+| `signals.py` | ukur goyang/pan/blur/kecerahan (numpy), model kelayakan (logistic regression) |
+| `planner.py` | pemilih shot mode video panjang (**perilakunya tidak boleh berubah**) |
+| `export_xml.py` | XML Premiere; scale isi-penuh per klip; `crop_offset`; marker; **efek zoom pelan** (`pick_zoom`, `zoom_keys`) |
+| `report.py` | laporan HTML (mode panjang & Shorts) |
+| `learn.py` | belajar gaya dari YouTube (yt-dlp), video final, project .prproj, dan koreksi editan; profil gaya; tempo |
+| `prproj.py` | parser .prproj (gzip XML; tick 254016000000/dtk) |
+| `templates.py` | 12 template jenis video (full, intro, unboxing, …, shorts) |
+| `storyboard.py` | Mode Shorts: validasi storyboard.json, pengurai angka Indonesia, cocokkan anchor, beat per baris |
+| `shorts_planner.py` | pemilih klip mode Shorts (terpisah agar mode panjang tak tersentuh), **pembagian klip global** |
+| `subject.py` | posisi subjek 0–1 untuk shot terpilih (vision, cache `subjects.json`) |
+| `tests/regresi.py` | tes regresi (lihat di bawah) |
+
+Data user TIDAK masuk git: `config.yaml` (berisi API key), `projects/`, `style_library/`, `autocut_app.log`,
+cache `_autocut_index/` di folder footage.
+
+## Cara kerja yang diminta user (WAJIB)
+- Kerjakan **bertahap**, **berhenti dan lapor** setelah tiap tahap. Jangan lanjut ke pekerjaan berikutnya tanpa diminta.
+- Setiap perubahan kode: jalankan **`python tests/regresi.py`** (membandingkan kode sekarang vs commit terakhir
+  dengan provider `mock` + footage sintetis). Mode panjang harus **IDENTIK** (`transcript.json`, `beats.json`,
+  `plan.json`, XML tanpa `<uuid>`); mode Shorts juga, kecuali perbaikan yang disengaja (sebutkan bedanya).
+- File `.bat`/`.vbs` harus **CRLF** (sudah diatur di `.gitattributes`).
+- Naikkan versi di `autocut_lib/__init__.py` untuk tiap rilis, commit, lalu `git tag vX.Y.Z` dan push.
+- Premiere tidak bisa dijalankan otomatis: hasil impor XML dicek user, jadi sebutkan apa yang perlu dicek.
+- Opsi baru default **mati** supaya hasil lama tidak berubah.
+
+## Riwayat versi
+v0.1–0.2 pipeline + aplikasi browser · v0.3 multi-folder & orientasi · v0.4–0.5 belajar dari YouTube & .prproj ·
+v0.6 kelayakan footage · v0.7 belajar dari koreksi editan · v0.8 proyek & template · v0.9.0 Mode Shorts ·
+v0.9.1 rumus crop · **v0.9.2** pembagian klip global Shorts + Base URL (Classai) + Tes koneksi AI ·
+**v0.9.3** efek zoom in/out pelan acak · **v0.9.4** jalan tanpa jendela hitam (AutoCut.vbs, tombol Keluar, auto-mati
+±15 menit tanpa tab, versi lama ditutup otomatis saat versi baru dibuka).
+
+## Keputusan yang sudah disepakati
+### Mode Shorts (storyboard)
+- Aktif kalau ada storyboard (isian "Storyboard (Shorts)", auto-deteksi `storyboard*.json`, atau `--storyboard`).
+  Tanpa itu: mode panjang persis seperti sebelumnya.
+- Format: `format`, `sequence{width,height}`, `rules{shot_change_sec:[2,3], hook_sec:2}`,
+  `storyboard[{id, vo_anchor, shot, must_have, onscreen_text}]`.
+- Anchor: fuzzy match berurutan (threshold 0.78), angka kata=digit; anchor gagal → berhenti + tampilkan transkrip termirip.
+- Beat 2–3 dtk tidak menyeberang baris; hook ≤ hook_sec, wajib momen [gerak]/[layar-nyala].
+- "Ikuti tempo", contoh gaya & template mati di mode storyboard.
+- must_have tanpa footage cocok → kosong + masuk `missing` (tanpa cadangan). 1 klip = 1 baris storyboard.
+- **Pembagian klip global (v0.9.2):** skor tiap klip ke semua baris = urutan kandidat AI (1.0/0.8/0.6) +
+  0.5 kalau `clip_rows` AI menunjuk baris itu + 0.5 × kecocokan kata kunci shot. Tahap 1: tiap baris dapat klip
+  yang paling cocok untuknya ("home"). Tahap 2: baris tanpa klip ambil sisa (must_have, pilihan paling sedikit
+  duluan); boleh pinjam klip utama baris lain HANYA kalau baris itu masih punya cadangan home. Prompt minta
+  3 kandidat dari klip berbeda + `clip_rows`.
+- Beat lanjutan: (1) angle lain → (2) perpanjang s/d 4 dtk (bukan hook) → (3) bagian lain klip sama (jeda ≥0,5 dtk)
+  → (4) klip cadangan baris lain yang tidak terpakai → (5) kosong.
+- XML: sequence 1080x1920, scale isi-penuh per klip, geser horizontal ke subjek. Marker: teks layar per baris + MISSING.
+- **Rumus crop (v0.9.1):** `center.horiz = (0.5 − subject_x) × scale`, dibatasi agar tak ada garis hitam.
+- Laporan: kotak "Footage yang belum ada" paling atas (+ catatan klip yang dipakai baris lain).
+
+### Efek zoom pelan (v0.9.3)
+- Config `zoom: {enabled, ratio, amount, direction, min_sec, seed}`; default mati. Klip dipilih acak (seed dari
+  nama sequence, sebisa mungkin tidak berurutan). Keyframe Scale linear di awal & akhir potongan, `<when>` dalam
+  **frame sumber** (in..out-1, seperti ekspor Premiere). Tidak pernah di bawah skala isi-penuh. Di Shorts Center
+  ikut di-keyframe supaya subjek tetap di posisi crop.
+
+## Belum terverifikasi di Premiere (tanya user)
+- Crop B4 (P1081026.MOV 4K, subject_x 0,6) sejak v0.9.1.
+- Klip HP portrait dengan tanda rotasi.
+- Keyframe zoom: harus bergerak sepanjang potongan (kalau diam/lompat → posisi `<when>` perlu relatif ke in-point).
+
+## Pekerjaan berikutnya
+- **No. 3:** instruksi padanan di prompt Shorts (notifikasi ≈ panggilan masuk/pesan masuk; contoh: footage ikon
+  telepon hijau di layar belakang tidak dipilih untuk S3).
+- Teks layar otomatis: render video transparan (ProRes 4444/PNG alpha) di track atas + ekspor SRT; usulan field
+  `text_style`: "pop" (oranye #FF8A3D, outline gelap, font Anton, membesar 0,2 dtk) | "counter" | "box".
+- Daftar "klip jangan dipakai".
+- **Tahap 2 = panel UXP di Premiere** (API Premiere 27: clone sequence/track item, insert MOGRT, set teks MOGRT,
+  transisi, keyframe) untuk lower third, light leak, watermark dari sequence template user. Pola project user:
+  V2 lower third "1-Line Basic Title 1 - Up", V3/V4 graphic flash 0,1–0,7 dtk di cut intro, V5/V7 "Generated Light
+  Leak" 1–5 di pergantian bagian, V6 watermark @gwigwicom; tanpa transisi video bawaan. Pertanyaan terbuka:
+  .prproj template, teks lower third ditulis AI atau kosong, zoom punch-in statis atau beranimasi.
+
+## Bahan tes Shorts
+`tests/fixtures/storyboard-itel-a300plus-layar-belakang.json` + transkrip VO itel (dibuat oleh `tests/regresi.py`;
+Whisper menulis "itel" jadi "Airtel", anchor tetap cocok). Footage sintetis: tanpa shot S6 (outdoor) → S6 harus MISSING.

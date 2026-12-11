@@ -1,0 +1,9 @@
+{"format":"short_vertical","sequence":{"width":1080,"height":1920},"rules":{"shot_change_sec":[2,3],"hook_sec":2},
+"storyboard":[
+{"id":"S1","vo_anchor":"HP dua jutaan","shot":"HP itel A300+ dibalik ke sisi belakang dan layar kecil di samping kamera langsung menyala, ada gerakan tangan sejak frame pertama","must_have":true,"onscreen_text":"HP Rp2 JUTA / LAYAR DI BELAKANG?!"},
+{"id":"S2","vo_anchor":"Ini itel A tiga ratus plus","shot":"Close-up sisi belakang HP, layar kecil 2,01 inci menyala di samping modul kamera","must_have":true,"onscreen_text":"2,01 INCI"},
+{"id":"S3","vo_anchor":"Ada notifikasi","shot":"Notifikasi masuk dan tampil di layar belakang, HP dalam posisi tertelungkup atau terlihat dari belakang","must_have":true,"onscreen_text":"NOTIF TANPA BALIK HP"},
+{"id":"S4","vo_anchor":"Lagu diputar","shot":"Layar belakang menampilkan cover album lagu, jari mengetuk untuk ganti lagu","must_have":true,"onscreen_text":"KONTROL MUSIK"},
+{"id":"S5","vo_anchor":"Yang paling berguna","shot":"Selfie memakai kamera utama dengan preview wajah di layar belakang, atau perbandingan hasil kamera depan vs kamera utama","must_have":true,"onscreen_text":"SELFIE KAMERA UTAMA"},
+{"id":"S6","vo_anchor":"Kekurangannya","shot":"Di luar ruangan di bawah sinar matahari: layar belakang terlihat redup dan sulit dibaca saat mencoba selfie, atau jari mengetuk layar belakang tapi tidak merespons","must_have":true,"onscreen_text":"KADANG TIDAK RESPONSIF / REDUP DI OUTDOOR"},
+{"id":"S7","vo_anchor":"Menurutmu","shot":"HP diam di atas meja dengan sisi belakang menghadap kamera, layar belakang menampilkan jam, tanpa tangan","must_have":false,"onscreen_text":"BERGUNA atau GIMMICK?"}]}

@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoCut</title>
+<style>
+:root{
+  --bg:#141518; --panel:#1c1d22; --panel2:#23252b; --line:#2e3038; --text:#e8e8ec; --muted:#9a9ca6;
+  --accent:#9b8cff; --accent2:#7a6bf0; --ok:#5fd39a; --warn:#f0b65a; --err:#ff6b6b; --r:10px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:14px 22px;border-bottom:1px solid var(--line);background:#17181c;position:sticky;top:0;z-index:5}
+.logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#9b8cff,#5a4bd8);display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff}
+header h1{font-size:16px;margin:0;font-weight:650}
+header .ver{color:var(--muted);font-size:12px}
+header .save{margin-left:auto;color:var(--muted);font-size:12px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:20px;padding:20px 22px;max-width:1400px;margin:0 auto}
+@media(max-width:1000px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;margin-bottom:16px}
+.card h2{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:0 0 14px;font-weight:650;display:flex;align-items:center;gap:8px}
+.card h2 .n{width:20px;height:20px;border-radius:50%;background:var(--panel2);display:grid;place-items:center;font-size:11px;color:var(--text)}
+.row{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center;margin-bottom:10px}
+.row label{color:var(--muted);font-size:13px}
+.row .hint{grid-column:2;color:var(--muted);font-size:12px;margin-top:-6px}
+input[type=text],input[type=password],input[type=number],select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:7px;padding:8px 10px;font:inherit;outline:none}
+input:focus,select:focus{border-color:var(--accent)}
+.path{display:flex;gap:6px}
+.path input{flex:1;font-family:Consolas,monospace;font-size:12.5px}
+button{font:inherit;cursor:pointer;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:8px 12px}
+button:hover{border-color:#454855}
+button.primary{background:var(--accent2);border-color:var(--accent2);color:#fff;font-weight:600}
+button.primary:hover{background:var(--accent)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg button{display:flex;align-items:center;gap:8px;padding:8px 12px}
+.seg button.on{border-color:var(--accent);background:#2a2645}
+.shape{display:inline-block;border:2px solid currentColor;border-radius:3px;opacity:.85}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.preset{text-align:left;padding:10px 12px;line-height:1.35}
+.preset b{display:block;font-size:13.5px}
+.preset span{color:var(--muted);font-size:12px}
+.preset.on{border-color:var(--accent);background:#2a2645}
+.badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;background:#1f4d3a;color:#8fe3b8;margin-left:6px}
+details{margin-top:8px}
+summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
+.inline{display:flex;gap:14px;flex-wrap:wrap}
+.inline label{display:flex;align-items:center;gap:6px;color:var(--text);font-size:13px}
+.side{position:sticky;top:76px;align-self:start}
+.run{display:flex;flex-direction:column;gap:10px}
+.run .big{padding:14px;font-size:15px}
+.steps{display:flex;gap:4px;margin:4px 0}
+.steps div{flex:1;height:5px;border-radius:3px;background:var(--panel2)}
+.steps div.on{background:var(--accent)}
+.steps div.done{background:var(--ok)}
+.status{font-size:13px;color:var(--muted);min-height:20px}
+.status.ok{color:var(--ok)} .status.err{color:var(--err)}
+#log{background:#0f1013;border:1px solid var(--line);border-radius:8px;height:340px;overflow:auto;padding:10px;font:12px/1.5 Consolas,monospace;white-space:pre-wrap;color:#c9cad2}
+#log .w{color:var(--warn)} #log .e{color:var(--err)} #log .h{color:#fff;font-weight:600}
+.result{display:none;flex-direction:column;gap:8px;padding:12px;border-radius:8px;background:#162a21;border:1px solid #23503b}
+.result .t{font-weight:600;color:var(--ok)}
+.result .p{font-family:Consolas,monospace;font-size:12px;color:#bfe9d3;word-break:break-all}
+.result .btns{display:flex;gap:8px;flex-wrap:wrap}
+.foot{font-size:12px;color:var(--muted)}
+.folder{display:flex;gap:6px;margin-bottom:6px;align-items:center}
+.folder input{flex:1;font-family:Consolas,monospace;font-size:12.5px}
+.finfo{font-size:12px;color:var(--muted);margin:-2px 0 8px 2px}
+.projbar{display:flex;gap:6px;align-items:center;margin-left:18px}
+.projbar select{width:230px}
+.projbar button{padding:7px 11px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:40px 16px}
+.modal.show{display:flex}
+.mbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 22px;width:100%;max-width:820px}
+.mbox h3{margin:0 0 16px;font-size:17px}
+.mfoot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.scan{font-size:12.5px;color:var(--muted);margin:-4px 0 12px 160px;line-height:1.6}
+.scan b{color:var(--text);font-weight:600}
+.tpl b{display:flex;justify-content:space-between;gap:6px}
+.tpl .st{font-size:11px;font-weight:500;padding:1px 7px;border-radius:9px;background:#33343c;color:var(--muted);white-space:nowrap}
+.tpl .st.ok{background:#1f4d3a;color:#8fe3b8}
+.fpin.on{border-color:var(--accent);background:#2a2645}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#2b2d35;border:1px solid var(--line);padding:9px 16px;border-radius:8px;opacity:0;transition:.2s;pointer-events:none}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">AC</div>
+  <h1>AutoCut <span class="ver" id="ver"></span></h1>
+  <div class="projbar">
+    <select id="projSel" title="Buka proyek"></select>
+    <button class="primary" id="btnNew">＋ Video baru</button>
+    <button id="btnProjSave" title="Simpan proyek">💾 Simpan</button>
+    <button id="btnProjSaveAs">Simpan sebagai…</button>
+    <button id="btnProjDel" title="Hapus proyek dari daftar">🗑</button>
+  </div>
+  <span class="save" id="saveState"></span>
+  <button id="btnQuit" title="Matikan AutoCut (server di latar belakang)" style="margin-left:10px">⏻ Keluar</button>
+</header>
+
+<div class="modal" id="newModal"><div class="mbox">
+  <h3>Video baru</h3>
+  <div class="row"><label>Folder proyek</label>
+    <div class="path"><input type="text" id="nFolder" placeholder="D:/Video 2026/Des/Itel 300"><button id="nPick">Pilih…</button></div>
+    <div class="hint">VO, naskah, dan folder footage di dalamnya dideteksi otomatis.</div></div>
+  <div id="nScan" class="scan"></div>
+  <div class="row"><label>Nama proyek</label><input type="text" id="nName" placeholder="otomatis dari nama folder"></div>
+  <div class="row"><label>Format</label>
+    <div class="seg" id="nFormat"><button data-p="h1080" class="on">Horizontal 16:9</button><button data-p="v1080">Vertikal 9:16</button><button data-p="h4k">Horizontal 4K</button></div></div>
+  <div class="row" style="align-items:start"><label style="padding-top:6px">Jenis video</label><div class="presets" id="nTemplates"></div></div>
+  <div class="mfoot"><button id="nCancel">Batal</button><button class="primary" id="nCreate">Buat proyek</button></div>
+</div></div>
+
+<div class="modal" id="nameModal"><div class="mbox" style="max-width:440px">
+  <h3 id="nmTitle">Simpan sebagai</h3>
+  <input type="text" id="nmInput" placeholder="Nama proyek">
+  <div class="mfoot"><button id="nmCancel">Batal</button><button class="primary" id="nmOk">OK</button></div>
+</div></div>
+
+<main>
+<div>
+  <!-- 1. Proyek -->
+  <section class="card">
+    <h2><span class="n">1</span>Proyek <span class="foot" id="projName" style="text-transform:none;letter-spacing:0;margin-left:6px"></span></h2>
+    <div class="row"><label>Isi otomatis</label>
+      <div class="path"><input type="text" id="scanFolder" placeholder="pilih folder proyek → VO, naskah & footage terisi sendiri"><button id="scanPick">Pilih folder…</button></div></div>
+    <div class="row"><label>Jenis video</label><select id="template"></select>
+      <div class="hint" id="tplHint"></div></div>
+    <div class="row"><label>File VO</label>
+      <div class="path"><input type="text" id="vo" placeholder="D:/Video/proyek/vo.mp3"><button data-browse="vo" data-kind="audio">Pilih…</button></div></div>
+    <div class="row"><label>Naskah (opsional)</label>
+      <div class="path"><input type="text" id="script" placeholder="kosongkan kalau tidak ada"><button data-browse="script" data-kind="text">Pilih…</button><button id="clearScript" title="Kosongkan">✕</button></div>
+      <div class="hint">.txt — 1 baris = 1 bagian/shot. Membuat titik cut lebih akurat.</div></div>
+    <div class="row"><label>Storyboard (Shorts)</label>
+      <div class="path"><input type="text" id="storyboard" placeholder="opsional: storyboard.json → Mode Shorts"><button data-browse="storyboard" data-kind="json">Pilih…</button><button id="clearSb" title="Kosongkan">✕</button></div>
+      <div class="hint" id="sbInfo">Kosong = mode video panjang seperti biasa.</div></div>
+    <div class="row" style="align-items:start"><label style="padding-top:8px">Folder footage</label>
+      <div><div id="folders"></div>
+        <button id="addFolder" style="margin-top:2px">＋ Tambah folder footage</button>
+        <div class="hint" id="footageTotal" style="margin-top:8px"></div></div></div>
+    <div class="row"><label>Folder hasil</label>
+      <div class="path"><input type="text" id="output_dir" placeholder="otomatis: folder VO/autocut_output"><button data-browse="output_dir" data-kind="folder">Pilih…</button></div></div>
+    <div class="row"><label>Nama sequence</label><input type="text" id="sequence_name"></div>
+    <div class="row"><label>Topik video</label><input type="text" id="topic" placeholder="mis. Review Itel A300+, fokus kamera & baterai">
+      <div class="hint">Konteks singkat untuk AI.</div></div>
+  </section>
+
+  <!-- 2. Format -->
+  <section class="card">
+    <h2><span class="n">2</span>Format video</h2>
+    <div class="row"><label>Orientasi</label>
+      <div class="seg" id="orient">
+        <button data-o="h"><i class="shape" style="width:22px;height:13px"></i>Horizontal 16:9</button>
+        <button data-o="v"><i class="shape" style="width:11px;height:19px"></i>Vertikal 9:16</button>
+        <button data-o="sq"><i class="shape" style="width:15px;height:15px"></i>Kotak 1:1</button>
+        <button data-o="p45"><i class="shape" style="width:13px;height:16px"></i>Feed 4:5</button>
+        <button data-o="auto">Auto (ikut footage)</button>
+      </div></div>
+    <div class="row"><label>Resolusi</label><select id="res"></select></div>
+    <div class="row" id="customRow" style="display:none"><label>Ukuran kustom</label>
+      <div class="inline"><input type="number" id="cw" style="width:110px" placeholder="lebar"> × <input type="number" id="ch" style="width:110px" placeholder="tinggi"></div></div>
+    <div class="row"><label>Frame rate</label>
+      <select id="fps"><option value="auto">Auto (ikut footage)</option><option>23.976</option><option>24</option><option>25</option><option>29.97</option><option>30</option><option>50</option><option>59.94</option><option>60</option></select></div>
+    <div class="row"><label>Footage mengikuti</label>
+      <select id="orientation_match">
+        <option value="prefer">Utamakan footage yang orientasinya sama (disarankan)</option>
+        <option value="only">Hanya footage yang orientasinya sama</option>
+        <option value="any">Campur semua orientasi</option>
+      </select>
+      <div class="hint">Mis. pilih Vertikal → klip portrait dari HP yang dipakai duluan. Orientasi dibaca dari file video, termasuk rotasi.</div></div>
+    <div class="row"><label>Framing footage</label>
+      <select id="framing">
+        <option value="fill">Isi penuh — footage di-zoom & dipotong pinggirnya (disarankan)</option>
+        <option value="fit">Muat utuh — seluruh gambar terlihat, ada bar hitam</option>
+        <option value="none">Tanpa scaling (100%)</option>
+      </select>
+      <div class="hint">Untuk vertikal dari footage horizontal, "Isi penuh" mengambil bagian tengah.</div></div>
+  </section>
+
+  <!-- 3. Potongan -->
+  <section class="card">
+    <h2><span class="n">3</span>Gaya potongan</h2>
+    <div class="row"><label>Durasi shot</label>
+      <div class="inline">min <input type="number" id="min_shot" step="0.1" min="0.5" style="width:80px"> dtk &nbsp; maks <input type="number" id="max_shot" step="0.1" min="1" style="width:80px"> dtk</div>
+      <div class="hint">Shot lebih pendek = tempo lebih cepat (cocok untuk Shorts/Reels).</div>
+      <div class="hint" id="tempoNote" style="display:none;color:var(--warn)"></div></div>
+    <div class="row"><label>Kelayakan footage</label>
+      <div class="inline" style="align-items:center"><input type="range" id="min_usability" min="0" max="0.9" step="0.05" style="width:200px"> <span id="muVal" class="foot"></span></div>
+      <div class="hint">Menolak bagian klip yang goyang, blur, gelap, atau awal rekaman. Geser ke kanan = lebih ketat.</div></div>
+    <div class="row"><label>Opsi</label>
+      <div class="inline">
+        <label><input type="checkbox" id="markers"> Marker teks VO</label>
+        <label><input type="checkbox" id="include_broll_audio"> Suara asli B-roll (A2)</label>
+        <label><input type="checkbox" id="allow_reuse"> Boleh pakai klip berulang</label>
+      </div></div>
+    <div class="row"><label>Efek zoom pelan</label>
+      <div class="inline" style="align-items:center">
+        <label><input type="checkbox" id="zoom_on"> Aktif</label>
+        <select id="zoom_ratio"><option value="0.2">Sedikit klip (±20%)</option><option value="0.3">Sebagian klip (±30%)</option><option value="0.5">Banyak klip (±50%)</option><option value="1">Semua klip</option></select>
+        <select id="zoom_amount"><option value="0.05">Halus (5%)</option><option value="0.08">Normal (8%)</option><option value="0.12">Kuat (12%)</option></select>
+        <select id="zoom_dir"><option value="random">In/out acak</option><option value="in">Zoom in saja</option><option value="out">Zoom out saja</option></select>
+      </div>
+      <div class="hint">Zoom in / zoom out perlahan sepanjang durasi potongan, dipasang acak di sebagian klip (tidak berurutan). Zoom tidak pernah lebih kecil dari ukuran isi-penuh, jadi tidak ada garis hitam. Acakannya tetap sama untuk nama sequence yang sama.</div></div>
+  </section>
+
+  <!-- 4. AI -->
+  <section class="card">
+    <h2><span class="n">4</span>AI</h2>
+    <div class="presets" id="aiPresets"></div>
+    <details id="aiAdv"><summary>Pengaturan model manual</summary>
+      <div class="row"><label>Analisis footage</label>
+        <div class="inline"><select id="cap_p" style="width:140px"></select><input type="text" id="cap_m" style="flex:1;min-width:180px"></div></div>
+      <div class="row"><label>Pemilih shot</label>
+        <div class="inline"><select id="plan_p" style="width:140px"></select><input type="text" id="plan_m" style="flex:1;min-width:180px"></div></div>
+    </details>
+    <div class="row" style="margin-top:12px"><label>Transkrip VO</label>
+      <div class="inline">
+        <select id="t_engine" style="width:230px"><option value="local">Whisper di PC (gratis)</option><option value="openai">OpenAI whisper-1 (~$0.006/menit)</option></select>
+        <select id="t_model" style="width:170px"><option value="small">small (cepat)</option><option value="medium">medium (disarankan)</option><option value="large-v3">large-v3 (paling akurat)</option></select>
+      </div></div>
+    <details><summary>Analisis footage lanjutan</summary>
+      <div class="row"><label>Interval frame</label><div class="inline"><input type="number" id="frame_interval" step="0.5" min="0.5" style="width:90px"> dtk <span class="foot">lebih besar = lebih murah, kurang detail</span></div></div>
+      <div class="row"><label>Analisis paralel</label><input type="number" id="workers" min="1" max="16" style="width:90px"></div>
+    </details>
+  </section>
+
+  <!-- 6. Gaya -->
+  <section class="card" id="styleCard">
+    <h2><span class="n">6</span>Gaya editing saya</h2>
+    <div class="foot" style="margin-bottom:12px">AutoCut mempelajari video-video yang sudah kamu edit: shot seperti apa yang kamu pilih untuk kalimat seperti apa, dan tempo potongannya. Hasilnya dipakai saat memilih shot.</div>
+    <div class="row"><label>Project Premiere</label>
+      <div class="path"><input type="text" id="pdir" placeholder="D:/Video 2026  (folder induk, dicari sampai subfolder)"><button data-browse="pdir" data-kind="folder">Pilih…</button></div>
+      <div class="hint">Paling akurat: membaca klip & detik persis yang kamu pakai di tiap sequence. Footage & file VO harus masih ada di disk.</div></div>
+    <div class="row" style="align-items:start"><label style="padding-top:8px">Link YouTube</label>
+      <div><textarea id="yt" rows="3" style="width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:7px;padding:8px 10px;font:12.5px Consolas,monospace" placeholder="https://www.youtube.com/@channelkamu&#10;(satu link per baris: channel, playlist, atau video)"></textarea>
+      <div class="hint" style="margin-top:4px">Link channel otomatis mengambil video Long dan Shorts.</div></div></div>
+    <div class="row"><label>Maks. video per link</label><div class="inline"><input type="number" id="max_videos" min="1" max="500" style="width:90px"> <span class="foot">terbaru dulu, per tab (Video dan Shorts)</span></div></div>
+    <div class="row"><label>Folder video final</label>
+      <div class="path"><input type="text" id="vdir" placeholder="opsional: folder berisi mp4 hasil render"><button data-browse="vdir" data-kind="folder">Pilih…</button></div></div>
+    <div class="row"><label>Opsi</label>
+      <div class="inline">
+        <label><input type="checkbox" id="style_enabled"> Pakai gaya saya saat memilih shot</label>
+        <label><input type="checkbox" id="use_tempo"> Ikuti tempo potongan saya</label>
+      </div></div>
+    <div class="row"><label></label><div class="inline"><button id="btnLearn">🎓 Pelajari video saya</button><span class="foot" id="learnHint">Video yang sudah dipelajari tidak diulang.</span></div></div>
+    <div class="row" style="margin-top:14px"><label>Hasil editan AutoCut</label>
+      <div class="path"><input type="text" id="editPrproj" placeholder="project .prproj berisi sequence AutoCut yang sudah kamu edit"><button data-browse="editPrproj" data-kind="prproj">Pilih…</button></div>
+      <div class="hint">Dibandingkan dengan rough cut AI terakhir (plan.json di folder hasil): shot yang kamu pertahankan, potong ulang, atau ganti jadi bahan belajar.</div></div>
+    <div class="row"><label></label><div class="inline"><button id="btnLearnEdit">📝 Pelajari hasil editan saya</button></div></div>
+    <div id="editInfo" class="finfo" style="margin:4px 0 0"></div>
+    <div id="styleInfo" class="finfo" style="margin:6px 0 0"></div>
+    <div id="usabInfo" class="finfo" style="margin:4px 0 0"></div>
+    <details id="rulesBox" style="display:none"><summary>Aturan gaya yang dipelajari</summary><ul id="rules" style="margin:0;padding-left:18px;color:#c9cad2;font-size:13px"></ul></details>
+  </section>
+
+  <!-- 5. API key -->
+  <section class="card">
+    <h2><span class="n">5</span>API key</h2>
+    <div class="row"><label>Anthropic (Claude)</label><input type="password" id="k_anthropic" placeholder="sk-ant-… (atau key router, mis. Classai sk_live_…)" autocomplete="off"></div>
+    <div class="row"><label>Base URL Claude</label><input type="text" id="k_anthropic_url" placeholder="kosong = api.anthropic.com · Classai: https://router.classai.id"></div>
+    <div class="row"><label>OpenAI</label><input type="password" id="k_openai" placeholder="sk-…" autocomplete="off"></div>
+    <div class="row"><label>Base URL OpenAI</label><input type="text" id="k_openai_url" placeholder="kosong = api.openai.com"></div>
+    <div class="row"><label>Google Gemini</label><input type="password" id="k_gemini" autocomplete="off"></div>
+    <div class="row"><label>Ollama URL</label><input type="text" id="k_ollama" placeholder="http://localhost:11434"></div>
+    <div class="row"><label></label><div class="inline"><button id="btnTestAI">🔌 Tes koneksi AI</button></div></div>
+    <div class="hint">Mengirim 1 pertanyaan teks ke AI pemilih shot dan 1 gambar uji ke AI analisis footage. Wajib dicoba sebelum memakai router pihak ketiga: kalau tes gambar gagal, model itu tidak bisa dipakai untuk analisis footage.</div>
+    <div class="foot">Disimpan hanya di config.yaml di PC ini.</div>
+  </section>
+</div>
+
+<aside class="side">
+  <section class="card run">
+    <h2>Jalankan</h2>
+    <button class="primary big" id="btnRun">▶ Buat Sequence</button>
+    <div class="inline">
+      <button id="btnSave">Simpan pengaturan</button>
+      <button id="btnIndex" title="Hanya analisis footage">Analisis footage saja</button>
+      <button id="btnStop" disabled>Stop</button>
+    </div>
+    <div class="inline">
+      <label><input type="checkbox" id="optReindex"> Analisis ulang semua footage</label>
+      <label><input type="checkbox" id="optRetrans"> Transkrip ulang VO</label>
+    </div>
+    <div class="steps" id="steps"><div></div><div></div><div></div><div></div><div></div></div>
+    <div class="status" id="status">Siap.</div>
+    <div class="result" id="result">
+      <div class="t">✓ Sequence siap</div>
+      <div class="p" id="resXml"></div>
+      <div class="foot" id="resCost"></div>
+      <div class="btns">
+        <button id="btnReport">Buka laporan</button>
+        <button id="btnFolder">Buka folder hasil</button>
+        <button id="btnCopy">Salin path XML</button>
+      </div>
+      <div class="foot">Sudah kamu edit di Premiere? Simpan project-nya, lalu pakai <b>📝 Pelajari hasil editan saya</b> di bagian 6 supaya AutoCut belajar dari koreksimu.</div>
+      <div class="foot">Di Premiere: File → Import (Ctrl+I) → pilih file XML ini. Sequence muncul di Project panel.</div>
+    </div>
+    <div id="log"></div>
+  </section>
+</aside>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const RES = {
+  h:  [["h1080","1920 × 1080 (Full HD)"],["h4k","3840 × 2160 (4K)"],["h720","1280 × 720 (HD)"],["custom","Kustom…"]],
+  v:  [["v1080","1080 × 1920 (Reels / TikTok / Shorts)"],["v4k","2160 × 3840 (4K vertikal)"],["custom","Kustom…"]],
+  sq: [["sq1080","1080 × 1080"],["custom","Kustom…"]],
+  p45:[["p45","1080 × 1350 (Instagram feed)"],["custom","Kustom…"]],
+  auto:[["auto","Ikuti mayoritas footage (dibulatkan ke 1080p/4K)"]]
+};
+const PRESET_ORIENT = {h1080:"h",h4k:"h",h720:"h",v1080:"v",v4k:"v",sq1080:"sq",p45:"p45",auto:"auto"};
+const PROVIDERS = ["anthropic","openai","gemini","ollama","mock"];
+const AI = [
+  {id:"balanced", t:"Seimbang", d:"Claude Haiku + Sonnet. Paling akurat.", rec:true,
+   cap:["anthropic","claude-haiku-5-5"], plan:["anthropic","claude-sonnet-5-5"]},
+  {id:"cheap", t:"Hemat", d:"Claude Haiku untuk semua. Murah sekali.",
+   cap:["anthropic","claude-haiku-5-5"], plan:["anthropic","claude-haiku-5-5"]},
+  {id:"openai", t:"OpenAI", d:"GPT-5 nano + GPT-5 mini.",
+   cap:["openai","gpt-5-nano"], plan:["openai","gpt-5-mini"]},
+  {id:"gemini", t:"Gemini", d:"Gemini Flash untuk semua.",
+   cap:["gemini","gemini-3.6-flash"], plan:["gemini","gemini-3.6-flash"]},
+  {id:"local", t:"Lokal + Claude", d:"Footage dianalisis Ollama (gratis, butuh GPU).",
+   cap:["ollama","qwen2.5vl:7b"], plan:["anthropic","claude-sonnet-5-5"]},
+  {id:"classai", t:"Classai Router", d:"Haiku 5.5 + Sonnet 5.5 lewat router.classai.id. Klik Tes koneksi AI dulu.",
+   cap:["anthropic","claude-haiku-5.5"], plan:["anthropic","claude-sonnet-5.5"], url:"https://router.classai.id"},
+  {id:"mock", t:"Uji coba", d:"Tanpa AI, gratis. Pilihan shot acak.",
+   cap:["mock","mock"], plan:["mock","mock"]},
+];
+let orient = "h", cfg = null, since = 0, polling = null, lastResult = {};
+let PINS = [], TEMPLATES = [], PROJECTS = [], ACTIVE = "";
+
+function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2200)}
+async function api(path, body){
+  const r = await fetch(path, body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const txt = await r.text();
+  try { return JSON.parse(txt) } catch(e){ return {error:"HTTP "+r.status+" "+txt.slice(0,200)} }
+}
+window.addEventListener("error", e=>showErr("Error di halaman: "+e.message));
+window.addEventListener("unhandledrejection", e=>showErr("Error: "+(e.reason&&e.reason.message||e.reason)));
+
+// ---------- UI builders
+function fillProviders(){for(const id of ["cap_p","plan_p"]) $(id).innerHTML = PROVIDERS.map(p=>`<option>${p}</option>`).join("")}
+function buildPresets(){
+  $("aiPresets").innerHTML = AI.map(p=>`<button class="preset" data-ai="${p.id}"><b>${p.t}${p.rec?'<span class="badge">disarankan</span>':''}</b><span>${p.d}</span></button>`).join("");
+  document.querySelectorAll("[data-ai]").forEach(b=>b.onclick=()=>{
+    const p = AI.find(x=>x.id===b.dataset.ai);
+    $("cap_p").value=p.cap[0]; $("cap_m").value=p.cap[1]; $("plan_p").value=p.plan[0]; $("plan_m").value=p.plan[1];
+    if(p.url){ $("k_anthropic_url").value=p.url; toast("Base URL Claude diisi "+p.url+" — isi key Classai di bagian API key") }
+    else if(p.cap[0]==="anthropic" && /classai/i.test($("k_anthropic_url").value)){ $("k_anthropic_url").value=""; toast("Base URL Claude dikosongkan (kembali ke API Anthropic resmi)") }
+    markPreset(); dirty();
+  });
+}
+function markPreset(){
+  const cur = [$("cap_p").value,$("cap_m").value,$("plan_p").value,$("plan_m").value].join("|");
+  let found=false;
+  document.querySelectorAll("[data-ai]").forEach(b=>{
+    const p=AI.find(x=>x.id===b.dataset.ai); const on=[...p.cap,...p.plan].join("|")===cur;
+    b.classList.toggle("on",on); found = found||on;
+  });
+  if(!found) $("aiAdv").open = true;
+}
+function setOrient(o, keepRes){
+  orient=o;
+  document.querySelectorAll("#orient button").forEach(b=>b.classList.toggle("on",b.dataset.o===o));
+  const prev=$("res").value;
+  $("res").innerHTML = RES[o].map(([v,t])=>`<option value="${v}">${t}</option>`).join("");
+  if(keepRes && RES[o].some(r=>r[0]===keepRes)) $("res").value=keepRes;
+  else if(RES[o].some(r=>r[0]===prev)) $("res").value=prev;
+  $("customRow").style.display = $("res").value==="custom"?"":"none";
+}
+function folderRow(path){
+  const wrap=document.createElement("div");
+  wrap.innerHTML=`<div class="folder"><input type="text" class="fdir" placeholder="D:/Video/B-roll"><button class="fpick">Pilih…</button><button class="fpin" title="Selalu pakai folder ini di proyek baru">📌</button><button class="fdel" title="Hapus dari daftar">✕</button></div><div class="finfo"></div>`;
+  const inp=wrap.querySelector(".fdir"); inp.value=path||"";
+  const pin=wrap.querySelector(".fpin");
+  const syncPin=()=>pin.classList.toggle("on", PINS.includes(inp.value.trim().replace(/\\/g,"/")));
+  pin.onclick=async()=>{const d=inp.value.trim(); if(!d) return; const on=!pin.classList.contains("on");
+    const r=await api("/api/pin",{dir:d,on}); PINS=r.pins||[]; syncPin(); toast(on?"📌 Folder ini otomatis ikut di setiap proyek baru":"Folder tidak lagi otomatis ikut")};
+  inp.addEventListener("change",syncPin); setTimeout(syncPin,0);
+  inp.addEventListener("change",()=>{dirty();refreshFootage()});
+  wrap.querySelector(".fpick").onclick=async(ev)=>{ev.target.disabled=true;
+    const r=await api("/api/browse",{kind:"folder",initial:inp.value||$("vo").value}); ev.target.disabled=false;
+    if(r.error) toast(r.error); else if(r.path){inp.value=r.path;dirty();refreshFootage()}};
+  wrap.querySelector(".fdel").onclick=()=>{ if(document.querySelectorAll(".fdir").length>1) wrap.remove(); else inp.value=""; dirty(); refreshFootage() };
+  $("folders").appendChild(wrap); return wrap;
+}
+function getFolders(){ return [...document.querySelectorAll(".fdir")].map(i=>i.value.trim()).filter(Boolean) }
+async function refreshFootage(){
+  let tot={indexed:0,h:0,v:0,sq:0};
+  for(const wrap of $("folders").children){
+    const d=wrap.querySelector(".fdir").value.trim(), info=wrap.querySelector(".finfo");
+    if(!d){info.textContent="";continue}
+    const f=await api("/api/footage?dir="+encodeURIComponent(d));
+    for(const k in tot) tot[k]+=f[k]||0;
+    info.textContent = !f.exists ? "⚠ Folder tidak ditemukan" :
+      f.indexed ? `✓ ${f.indexed} klip sudah dianalisis — ${f.h} horizontal, ${f.v} vertikal${f.sq?`, ${f.sq} kotak`:""}` : "Belum pernah dianalisis — akan dianalisis saat dijalankan";
+  }
+  $("footageTotal").textContent = getFolders().length>1 && tot.indexed ? `Total: ${tot.indexed} klip (${tot.h} horizontal, ${tot.v} vertikal)` : "";
+}
+
+// ---------- proyek & template
+function tplLabel(t){ return t.trained ? `✓ terlatih (${t.n_examples} contoh)` : "aturan dasar" }
+async function loadTemplates(){
+  TEMPLATES=(await api("/api/templates")).templates||[];
+  $("template").innerHTML=`<option value="">— Umum (tanpa template) —</option>`+TEMPLATES.map(t=>`<option value="${t.id}">${t.name} · ${tplLabel(t)}</option>`).join("");
+  $("nTemplates").innerHTML=TEMPLATES.map(t=>`<button class="preset tpl" data-t="${t.id}"><b>${t.name}<span class="st ${t.trained?"ok":""}">${t.trained?"✓ "+t.n_examples:"dasar"}</span></b><span>${(t.rules[0]||"").slice(0,90)}</span></button>`).join("");
+  document.querySelectorAll("#nTemplates [data-t]").forEach(b=>b.onclick=()=>{
+    document.querySelectorAll("#nTemplates [data-t]").forEach(x=>x.classList.toggle("on",x===b));
+    if(b.dataset.t==="shorts") setNFormat("v1080");
+  });
+  showTplHint();
+}
+function showTplHint(){
+  const t=TEMPLATES.find(x=>x.id===$("template").value);
+  $("tplHint").textContent = !t ? "AI memilih shot dengan gaya umum kamu." :
+    (t.trained ? `Dipelajari dari ${t.n_examples} shot editanmu` + (t.tempo?` · tempo median ${t.tempo.median} dtk`:"") + `. Contoh aturan: ${t.rules[0]}` :
+     `Belum terlatih (contoh di project kamu masih sedikit) — pakai aturan dasar: ${t.rules[0]}`);
+}
+async function refreshProjects(){
+  const r=await api("/api/projects"); PROJECTS=r.projects||[]; ACTIVE=r.active||"";
+  $("projSel").innerHTML=`<option value="">— pilih proyek —</option>`+PROJECTS.map(p=>`<option value="${p.slug}">${p.name.replace(/</g,"&lt;")}</option>`).join("");
+  $("projSel").value=ACTIVE; const cur=PROJECTS.find(p=>p.slug===ACTIVE);
+  $("projName").textContent = cur ? "· "+cur.name : "· belum disimpan sebagai proyek";
+}
+function askName(title, def){ return new Promise(res=>{
+  $("nmTitle").textContent=title; $("nmInput").value=def||""; $("nameModal").classList.add("show"); $("nmInput").focus();
+  const done=v=>{ $("nameModal").classList.remove("show"); $("nmOk").onclick=$("nmCancel").onclick=null; res(v) };
+  $("nmOk").onclick=()=>done($("nmInput").value.trim()); $("nmCancel").onclick=()=>done(null);
+  $("nmInput").onkeydown=e=>{ if(e.key==="Enter") done($("nmInput").value.trim()); if(e.key==="Escape") done(null) };
+})}
+function setNFormat(p){ document.querySelectorAll("#nFormat button").forEach(b=>b.classList.toggle("on",b.dataset.p===p)) }
+function showScan(sc, el){
+  if(!sc||!sc.folder){el.innerHTML="";return}
+  const f=x=>x?`<b>${x.split("/").pop()}</b>`:"<i>tidak ditemukan</i>";
+  el.innerHTML=`VO: ${f(sc.vo)} · Naskah: ${f(sc.script)}${sc.storyboard?" · Storyboard: "+f(sc.storyboard)+" (Mode Shorts)":""}<br>Footage: ${sc.footage_dirs.length?sc.footage_dirs.map(d=>"<b>"+d.split("/").slice(-2).join("/")+"</b>").join(", "):"<i>tidak ditemukan</i>"}`
+    +(PINS.length?` + ${PINS.length} folder 📌`:"")+(sc.notes.length?`<br>${sc.notes.join(" · ")}`:"");
+}
+
+// ---------- load / collect
+function load(c){
+  cfg=c; const p=c.project, s=c.sequence;
+  for(const k of ["vo","script","storyboard","output_dir","sequence_name","topic"]) $(k).value = p[k]||"";
+  setTimeout(sbCheck,0);
+  PINS=(c.defaults&&c.defaults.footage_dirs)||[];
+  $("template").value=p.template||""; showTplHint();
+  $("folders").innerHTML=""; const dirs=(p.footage_dirs&&p.footage_dirs.length)?p.footage_dirs:[p.footage_dir||""];
+  dirs.forEach(d=>folderRow(d));
+  $("orientation_match").value = s.orientation_match||"prefer";
+  const preset = (s.preset||"auto");
+  if(preset==="custom"||(!PRESET_ORIENT[preset] && String(s.width)!=="auto")){
+    const w=+s.width,h=+s.height; setOrient(h>w?"v":(h===w?"sq":"h"),"custom"); $("cw").value=w; $("ch").value=h;
+  } else setOrient(PRESET_ORIENT[preset]||"auto", preset);
+  $("fps").value = String(s.fps); if(!$("fps").value) $("fps").value="auto";
+  $("framing").value = s.framing||"fill";
+  $("min_shot").value=s.min_shot; $("max_shot").value=s.max_shot;
+  $("min_usability").value = s.min_usability ?? 0.45; muLabel();
+  const z=c.zoom||{}; $("zoom_on").checked=!!z.enabled; $("zoom_ratio").value=String(z.ratio??0.3); $("zoom_amount").value=String(z.amount??0.08); $("zoom_dir").value=z.direction||"random";
+  if(!$("zoom_ratio").value) $("zoom_ratio").value="0.3"; if(!$("zoom_amount").value) $("zoom_amount").value="0.08";
+  $("markers").checked=!!s.markers; $("include_broll_audio").checked=!!s.include_broll_audio; $("allow_reuse").checked=!!s.allow_reuse;
+  $("cap_p").value=c.ai.caption.provider; $("cap_m").value=c.ai.caption.model;
+  $("plan_p").value=c.ai.planner.provider; $("plan_m").value=c.ai.planner.model; markPreset();
+  $("t_engine").value=c.transcribe.engine==="openai"?"openai":"local"; $("t_model").value=c.transcribe.model;
+  $("frame_interval").value=c.index.frame_interval; $("workers").value=c.index.workers;
+  const st=c.style||{}; $("yt").value=(st.youtube||[]).join("\n"); $("max_videos").value=st.max_videos||30;
+  $("vdir").value=(st.video_dirs||[])[0]||""; $("pdir").value=(st.prproj_dirs||[])[0]||""; $("style_enabled").checked=st.enabled!==false; $("use_tempo").checked=st.use_tempo!==false;
+  $("k_anthropic").value=c.api_keys.anthropic||""; $("k_openai").value=c.api_keys.openai||"";
+  $("k_gemini").value=c.api_keys.gemini||""; $("k_ollama").value=c.api_keys.ollama_url||"";
+  $("k_anthropic_url").value=c.api_keys.anthropic_url||""; $("k_openai_url").value=c.api_keys.openai_url||"";
+  refreshFootage();
+}
+function collect(){
+  const res=$("res").value;
+  const seq={preset:res, fps:$("fps").value, framing:$("framing").value, orientation_match:$("orientation_match").value,
+    min_shot:+$("min_shot").value||1.5, max_shot:+$("max_shot").value||4,
+    markers:$("markers").checked, min_usability:+$("min_usability").value, include_broll_audio:$("include_broll_audio").checked, allow_reuse:$("allow_reuse").checked};
+  if(res==="custom"){seq.width=+$("cw").value||1920; seq.height=+$("ch").value||1080}
+  else {seq.width="auto"; seq.height="auto"}
+  return {
+    project:{template:$("template").value, storyboard:$("storyboard").value.trim(), vo:$("vo").value.trim(),script:$("script").value.trim(),footage_dirs:getFolders(),footage_dir:getFolders()[0]||"",
+      output_dir:$("output_dir").value.trim(),sequence_name:$("sequence_name").value.trim()||"AutoCut",topic:$("topic").value.trim()},
+    sequence:seq,
+    zoom:{enabled:$("zoom_on").checked, ratio:+$("zoom_ratio").value, amount:+$("zoom_amount").value, direction:$("zoom_dir").value},
+    transcribe:{engine:$("t_engine").value, model:$("t_model").value},
+    index:{frame_interval:+$("frame_interval").value||2, workers:+$("workers").value||4},
+    ai:{caption:{provider:$("cap_p").value,model:$("cap_m").value.trim()},planner:{provider:$("plan_p").value,model:$("plan_m").value.trim()}},
+    style:{youtube:$("yt").value.split(/\n+/).map(x=>x.trim()).filter(Boolean), max_videos:+$("max_videos").value||30,
+      video_dirs:$("vdir").value.trim()?[$("vdir").value.trim()]:[], prproj_dirs:$("pdir").value.trim()?[$("pdir").value.trim()]:[], enabled:$("style_enabled").checked, use_tempo:$("use_tempo").checked},
+    api_keys:{anthropic:$("k_anthropic").value.trim(),openai:$("k_openai").value.trim(),gemini:$("k_gemini").value.trim(),ollama_url:$("k_ollama").value.trim(),anthropic_url:$("k_anthropic_url").value.trim(),openai_url:$("k_openai_url").value.trim()}
+  };
+}
+let STYLE={};
+function tempoRange(t){ if(!t) return null; const mn=Math.max(0.7,t.p25*0.9); return [mn, Math.max(mn+0.6, Math.min(8, t.p75*1.15))] }
+function updateTempoNote(){
+  const t=(STYLE&&STYLE.tempo)||{}, on=$("use_tempo").checked && $("style_enabled").checked && (t.h||t.v);
+  ["min_shot","max_shot"].forEach(id=>{$(id).style.opacity=on?0.45:1});
+  if(!on){ $("tempoNote").style.display="none"; return }
+  const parts=[]; const h=tempoRange(t.h), v=tempoRange(t.v);
+  if(h) parts.push(`horizontal ${h[0].toFixed(1)}–${h[1].toFixed(1)} dtk`); if(v) parts.push(`vertikal ${v[0].toFixed(1)}–${v[1].toFixed(1)} dtk`);
+  $("tempoNote").textContent=`⚠ Sedang mengikuti tempo video lama kamu (${parts.join(", ")}). Angka di atas tidak dipakai. Ubah angkanya untuk memakai durasi manual.`;
+  $("tempoNote").style.display="";
+}
+async function sbCheck(){
+  const p=$("storyboard").value.trim();
+  if(!p){ $("sbInfo").textContent="Kosong = mode video panjang seperti biasa."; $("sbInfo").style.color=""; return }
+  const r=await api("/api/storyboard",{path:p});
+  if(r.ok){ $("sbInfo").style.color="var(--ok)";
+    $("sbInfo").textContent=`✓ MODE SHORTS: ${r.rows} baris storyboard (${r.must} must-have), ${r.w}×${r.h}, shot ${r.shot[0]}–${r.shot[1]} dtk, hook ${r.hook} dtk. Format, durasi shot & tempo diatur oleh storyboard; contoh gaya & template dimatikan.`;
+  } else { $("sbInfo").style.color="var(--err)"; $("sbInfo").textContent=r.error.replace("[X] ","") }
+}
+function muLabel(){const v=+$("min_usability").value; $("muVal").textContent = v.toFixed(2)+" — "+(v<0.25?"longgar":v<0.55?"normal":"ketat")}
+function showStyle(si){
+  STYLE=si||{};
+  const ed=(si&&si.edits)||[];
+  if(ed.length){ const last=ed[ed.length-1]; const avg=ed.reduce((a,e)=>a+(e.accuracy||0),0)/ed.length;
+    $("editInfo").textContent=`✓ ${ed.length} hasil editan dipelajari, ${si.corrections||0} koreksi tercatat · terakhir: ${last.kept}/${last.ai_shots} shot AI dipertahankan (${last.accuracy}%), ${last.replaced} diganti · rata-rata ${avg.toFixed(0)}%`;
+  } else $("editInfo").textContent=""; setTimeout(updateTempoNote,0);
+  const u=si&&si.usability;
+  $("usabInfo").textContent = u ? `✓ Model kelayakan footage dilatih dari project kamu (${u.n_pos} jendela dipakai vs ${u.n_neg} dibuang, akurasi AUC ${(+u.auc).toFixed(2)})`
+     + (u.insights&&u.insights.median_in_point!=null?` · kamu biasanya mulai memakai klip di detik ${u.insights.median_in_point}, hanya ${u.insights.median_fraction_used}% durasi klip mentah yang dipakai`:"")
+     : "Model kelayakan footage: belum dilatih (pakai aturan standar). Pelajari project Premiere untuk melatihnya.";
+  if(!si||!si.videos_ok){ $("styleInfo").textContent="Belum ada video yang dipelajari."; $("rulesBox").style.display="none"; return }
+  const t=si.tempo||{}; const tp=[t.h?`horizontal ${t.h.median} dtk`:"", t.v?`Shorts ${t.v.median} dtk`:""].filter(Boolean).join(", ");
+  $("styleInfo").textContent=`✓ ${si.videos_ok} sumber dipelajari (${si.projects||0} project Premiere, ${si.shorts} Shorts), ${si.examples} contoh pasangan VO→shot`+(tp?` · median durasi shot: ${tp}`:"")+(si.videos_err?` · ${si.videos_err} gagal`:"");
+  $("rules").innerHTML=(si.rules||[]).map(r=>`<li>${r.replace(/</g,"&lt;")}</li>`).join(""); $("rulesBox").style.display=(si.rules||[]).length?"":"none";
+}
+function validate(c, learning){
+  if(learning==="test_ai"){
+    const need=new Set([c.ai.caption.provider,c.ai.planner.provider]);
+    for(const k of ["anthropic","openai","gemini"]) if(need.has(k) && !c.api_keys[k]) return `API key ${k} belum diisi`;
+    return null;
+  }
+  if(learning==="edit"){
+    if(!$("editPrproj").value.trim()) return "Pilih file project (.prproj) hasil editan dulu";
+    if(!c.api_keys[c.ai.caption.provider] && ["anthropic","openai","gemini"].includes(c.ai.caption.provider)) return `API key ${c.ai.caption.provider} belum diisi`;
+    return null;
+  }
+  if(learning){
+    if(!c.style.youtube.length && !c.style.video_dirs.length && !c.style.prproj_dirs.length) return "Isi folder project Premiere, link YouTube, atau folder video final dulu";
+    const need=new Set([c.ai.caption.provider,c.ai.planner.provider]);
+    for(const k of ["anthropic","openai","gemini"]) if(need.has(k) && !c.api_keys[k]) return `API key ${k} belum diisi`;
+    return null;
+  }
+  if(!c.project.vo) return "File VO belum diisi";
+  if(!c.project.footage_dirs.length) return "Folder footage belum diisi";
+  const need = new Set([c.ai.caption.provider,c.ai.planner.provider]);
+  for(const k of ["anthropic","openai","gemini"]) if(need.has(k) && !c.api_keys[k]) return `API key ${k} belum diisi`;
+  if(c.transcribe.engine==="openai" && !c.api_keys.openai) return "Transkrip OpenAI butuh API key OpenAI";
+  return null;
+}
+let saveTimer=null;
+function dirty(){ $("saveState").textContent="Belum disimpan"; clearTimeout(saveTimer); saveTimer=setTimeout(save,1200) }
+async function save(silent){ await api("/api/config", collect()); $("saveState").textContent="Tersimpan ✓"; if(!silent) {} }
+
+// ---------- run
+function setRunning(r){ $("btnRun").disabled=r; $("btnIndex").disabled=r; $("btnLearn").disabled=r; $("btnLearnEdit").disabled=r; $("btnTestAI").disabled=r; $("btnStop").disabled=!r }
+function showErr(msg){ $("status").className="status err"; $("status").textContent="⚠ "+msg; toast(msg) }
+async function run(step){
+ try{
+  const c=collect(); const err=validate(c, step==="learn_edit"?"edit":step==="test_ai"?"test_ai":step==="learn"); if(err){showErr(err);return}
+  $("log").innerHTML=""; since=0; $("result").style.display="none";
+  const r=await api("/api/run",{config:c, step, prproj:$("editPrproj").value.trim(), reindex:$("optReindex").checked, retranscribe:$("optRetrans").checked});
+  if(r.error){showErr("Server error: "+r.error); addLog(r.trace||""); return}
+  if(!r.ok){showErr("Masih ada proses yang berjalan — klik Stop dulu");$("btnStop").disabled=false;return}
+  $("saveState").textContent="Tersimpan ✓";
+  setRunning(true); setSteps(0); $("status").className="status"; $("status").textContent="Berjalan…";
+  clearInterval(polling); polling=setInterval(poll,700);
+ }catch(e){ showErr("Gagal menghubungi mesin AutoCut. AutoCut mungkin sudah ditutup — buka lagi lewat AutoCut.vbs. ("+e.message+")") }
+}
+function setSteps(n,done){document.querySelectorAll("#steps div").forEach((d,i)=>{d.className = done||i<n-1?"done":(i===n-1?"on":"")})}
+function addLog(line){
+  const div=document.createElement("div");
+  if(/^\[!\]/.test(line.trim())) div.className="w";
+  else if(/^\[X\]|Traceback|Error/.test(line.trim())) div.className="e";
+  else if(/^\[\d\/5\]/.test(line)) div.className="h";
+  div.textContent=line; $("log").appendChild(div);
+}
+async function poll(){
+  const j=await api("/api/job?since="+since);
+  const atBottom = $("log").scrollTop+$("log").clientHeight >= $("log").scrollHeight-30;
+  for(const l of j.lines){ addLog(l); const m=l.match(/^\[(\d)\/5\]\s*(.*)/); if(m){setSteps(+m[1]); $("status").textContent=m[2]+"…"}
+    const k=l.match(/^\s*\[(\d+)\/(\d+)\]\s+(.*?) - /); if(k) $("status").textContent=`Analisis footage ${k[1]}/${k[2]}: ${k[3]}`;
+    const L=l.match(/^  \[(\d+)\/(\d+)\]\s+(.*)$/); if(L && !k) $("status").textContent=`Mempelajari video ${L[1]}/${L[2]}: ${L[3]}`;
+    if(/^\[Belajar\]/.test(l)) $("status").textContent="Mempelajari gaya editing…";
+    const D=l.match(/Dipertahankan : (\d+) dari (\d+) shot \(([\d.]+)%\)/); if(D) $("status").textContent=`AI benar ${D[1]}/${D[2]} shot (${D[3]}%) — sedang memperbarui gaya…`; }
+  since=j.total; if(atBottom) $("log").scrollTop=$("log").scrollHeight;
+  if(j.status!=="running"){
+    clearInterval(polling); setRunning(false); lastResult=j.result||{};
+    if(j.status==="done"){
+      setSteps(5,true); $("status").className="status ok";
+      $("status").textContent=`Selesai dalam ${j.elapsed} dtk.`;
+      fetch("/api/style").then(r=>r.json()).then(showStyle); loadTemplates();
+      if(lastResult.xml){ $("result").style.display="flex"; $("resXml").textContent=lastResult.xml;
+        $("resCost").textContent = lastResult.cost?`Biaya AI sesi ini: ${lastResult.cost}`:""; }
+      refreshFootage();
+    } else if(j.status==="stopped"){ $("status").textContent="Dihentikan."; }
+    else { $("status").className="status err"; $("status").textContent="Gagal — lihat log di bawah, kirim screenshot-nya kalau perlu bantuan."; }
+  }
+}
+
+// ---------- wire up
+fillProviders(); buildPresets();
+document.querySelectorAll("#orient button").forEach(b=>b.onclick=()=>{setOrient(b.dataset.o); dirty()});
+$("res").onchange=()=>{ $("customRow").style.display=$("res").value==="custom"?"":"none"; dirty() };
+document.querySelectorAll("[data-browse]").forEach(b=>b.onclick=async()=>{
+  const id=b.dataset.browse; b.disabled=true;
+  const r=await api("/api/browse",{kind:b.dataset.kind, initial:$(id).value||$("vo").value});
+  b.disabled=false;
+  if(r.error) toast(r.error); else if(r.path){ $(id).value=r.path; dirty(); if(id==="storyboard") sbCheck() }
+});
+$("addFolder").onclick=()=>{ const w=folderRow(""); w.querySelector(".fpick").click() };
+$("clearSb").onclick=()=>{$("storyboard").value="";dirty();sbCheck()};
+$("storyboard").addEventListener("change",sbCheck);
+$("clearScript").onclick=()=>{$("script").value="";dirty()};
+document.querySelectorAll("input,select,textarea").forEach(el=>{ if(!el.closest("aside") && !el.closest(".modal") && !el.closest(".projbar")) el.addEventListener("change",()=>{dirty(); if(["cap_p","cap_m","plan_p","plan_m"].includes(el.id)) markPreset(); }) });
+$("btnSave").onclick=async()=>{await save(); toast("Pengaturan disimpan")};
+$("min_usability").addEventListener("input",muLabel);
+["use_tempo","style_enabled"].forEach(id=>$(id).addEventListener("change",updateTempoNote));
+["min_shot","max_shot"].forEach(id=>$(id).addEventListener("input",()=>{
+  if($("use_tempo").checked && (STYLE.tempo||{}).h||(STYLE.tempo||{}).v){ if($("use_tempo").checked){ $("use_tempo").checked=false; updateTempoNote(); dirty(); toast("Durasi manual dipakai — 'Ikuti tempo potongan saya' dimatikan") } }
+}));
+$("template").addEventListener("change",showTplHint);
+$("projSel").onchange=async()=>{ const slug=$("projSel").value; if(!slug) return;
+  clearTimeout(saveTimer);
+  const r=await api("/api/project/open",{slug}); load(r.config); await refreshProjects(); toast("Proyek dibuka: "+r.name) };
+$("btnProjSave").onclick=async()=>{ let name="";
+  if(!ACTIVE){ name=await askName("Simpan proyek", $("sequence_name").value.replace(/ - AutoCut$/,"")); if(!name) return }
+  await api("/api/project/save",{name, config:collect()}); await refreshProjects(); $("saveState").textContent="Tersimpan ✓"; toast("Proyek disimpan") };
+$("btnProjSaveAs").onclick=async()=>{ const name=await askName("Simpan sebagai proyek baru", ""); if(!name) return;
+  await api("/api/project/save",{name, config:collect()}); await refreshProjects(); toast("Disimpan sebagai: "+name) };
+$("btnProjDel").onclick=async()=>{ if(!ACTIVE){toast("Belum ada proyek yang dibuka");return}
+  const cur=PROJECTS.find(p=>p.slug===ACTIVE); const ok=await askName(`Ketik HAPUS untuk menghapus "${cur?cur.name:ACTIVE}" dari daftar (file video tidak terhapus)`,"");
+  if(ok!=="HAPUS") return; await api("/api/project/delete",{slug:ACTIVE}); await refreshProjects(); toast("Proyek dihapus dari daftar") };
+$("scanPick").onclick=async()=>{ const r=await api("/api/browse",{kind:"folder",initial:$("scanFolder").value||$("vo").value});
+  if(r.path){ $("scanFolder").value=r.path; await applyScan(r.path) } };
+$("scanFolder").addEventListener("change",()=>applyScan($("scanFolder").value));
+async function applyScan(folder){
+  const sc=await api("/api/scan",{folder}); if(sc.notes&&sc.notes[0]==="Folder tidak ditemukan"){showErr("Folder tidak ditemukan");return}
+  if(sc.vo) $("vo").value=sc.vo; if(sc.script) $("script").value=sc.script; if(sc.storyboard){ $("storyboard").value=sc.storyboard; sbCheck() } $("output_dir").value=sc.output_dir;
+  if(!$("sequence_name").value || $("sequence_name").value==="AutoCut") $("sequence_name").value=sc.name+" - AutoCut";
+  const dirs=[...new Set([...sc.footage_dirs, ...PINS])]; if(dirs.length){ $("folders").innerHTML=""; dirs.forEach(d=>folderRow(d)) }
+  dirty(); refreshFootage();
+  toast(`Terisi otomatis: VO ${sc.vo?"✓":"✗"}, naskah ${sc.script?"✓":"✗"}, ${sc.footage_dirs.length} folder footage`);
+}
+// dialog video baru
+$("btnNew").onclick=()=>{ $("nFolder").value=""; $("nName").value=""; $("nScan").innerHTML=""; setNFormat("h1080");
+  document.querySelectorAll("#nTemplates [data-t]").forEach(x=>x.classList.toggle("on",x.dataset.t==="full")); $("newModal").classList.add("show") };
+$("nCancel").onclick=()=>$("newModal").classList.remove("show");
+document.querySelectorAll("#nFormat button").forEach(b=>b.onclick=()=>setNFormat(b.dataset.p));
+$("nPick").onclick=async()=>{ const r=await api("/api/browse",{kind:"folder",initial:$("nFolder").value}); if(r.path){ $("nFolder").value=r.path; nScanNow() } };
+$("nFolder").addEventListener("change",nScanNow);
+async function nScanNow(){ const sc=await api("/api/scan",{folder:$("nFolder").value}); showScan(sc,$("nScan")); if(!$("nName").value && sc.name) $("nName").placeholder=sc.name }
+$("nCreate").onclick=async()=>{
+  const t=document.querySelector("#nTemplates .on"); const p=document.querySelector("#nFormat .on");
+  if(!$("nFolder").value.trim()){ toast("Pilih folder proyek dulu"); return }
+  clearTimeout(saveTimer);
+  const r=await api("/api/project/new",{folder:$("nFolder").value.trim(), name:$("nName").value.trim(), template:t?t.dataset.t:"", preset:p?p.dataset.p:"h1080"});
+  if(r.error){showErr(r.error);return}
+  $("newModal").classList.remove("show"); load(r.config); await refreshProjects();
+  toast("Proyek baru siap — cek isiannya lalu klik Buat Sequence");
+};
+$("btnRun").onclick=()=>run();
+$("btnLearn").onclick=()=>run("learn");
+$("btnLearnEdit").onclick=()=>run("learn_edit");
+$("btnIndex").onclick=()=>run("index");
+$("btnTestAI").onclick=()=>run("test_ai");
+$("btnStop").onclick=()=>api("/api/stop",{});
+$("btnQuit").onclick=async()=>{
+  if(!$("btnStop").disabled && !confirm("Masih ada proses yang berjalan. Hentikan dan keluar?")) return;
+  try{ await api("/api/quit",{}) }catch(e){}
+  document.body.innerHTML='<div style="padding:60px;text-align:center;font:16px system-ui;color:#ccc">AutoCut sudah ditutup.<br><br>Tab ini boleh ditutup. Buka lagi lewat <b>AutoCut.vbs</b>.</div>';
+};
+// tanda tab masih terbuka (mode tanpa jendela: server mati sendiri ±15 menit setelah semua tab ditutup)
+setInterval(()=>{ fetch("/api/ping").catch(()=>{}) }, 30000);
+$("btnReport").onclick=()=>api("/api/open",{path:lastResult.report});
+$("btnFolder").onclick=()=>api("/api/open",{path:lastResult.xml?lastResult.xml.replace(/[\\/][^\\/]*$/,""):""});
+$("btnCopy").onclick=()=>{navigator.clipboard.writeText(lastResult.xml||""); toast("Path XML disalin")};
+
+(async()=>{
+  await loadTemplates();
+  const d=await api("/api/config"); $("ver").textContent="v"+d.version; load(d.config); showStyle(d.style);
+  await refreshProjects();
+  const j=await api("/api/job?since=0"); if(j.status==="running"){ setRunning(true); polling=setInterval(poll,700) }
+})();
+</script>
+</body>
+</html>

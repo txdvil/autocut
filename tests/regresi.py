@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Tes regresi AutoCut: bandingkan kode SEKARANG dengan versi lain (default: commit terakhir / HEAD).
+
+Pemakaian (dari folder AutoCut):
+    python tests/regresi.py                 # kode sekarang vs HEAD (perubahan yang belum di-commit)
+    python tests/regresi.py --ref v0.9.3    # vs tag / commit / branch lain
+    python tests/regresi.py --ref D:/lama/autocut   # vs folder kode lain (mis. hasil ekstrak zip)
+    python tests/regresi.py --only long     # hanya mode panjang (long | short)
+    python tests/regresi.py --keep          # simpan hasil di tests/_work/ untuk diperiksa
+
+Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip json, tanpa internet):
+  1. mode panjang  -> transcript.json, beats.json, plan.json, XML (tanpa <uuid>) harus IDENTIK
+  2. mode Shorts (storyboard itel A300+) -> idem; beda hanya boleh untuk perbaikan yang disengaja
+  3. uji asap efek zoom (kode sekarang saja): XML valid dan ada keyframe Scale
+Keluar dengan kode 0 kalau semua sama.
+"""
+import argparse
+import difflib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WORK = os.path.join(ROOT, "tests", "_work")
+FIX = os.path.join(ROOT, "tests", "fixtures")
+STORYBOARD = os.path.join(FIX, "storyboard-itel-a300plus-layar-belakang.json")
+sys.path.insert(0, ROOT)
+
+# nama file = isi klip (provider mock membaca nama file sebagai "deskripsi")
+CLIPS = [
+    ("P1081047 hp dibalik layar belakang", "3840x2160", 7),
+    ("P1081049 lagu diputar cover album layar belakang menyala tangan tombol kontrol", "3840x2160", 9),
+    ("P1081026 close up sisi belakang layar kecil menyala samping modul kamera", "3840x2160", 8),
+    ("P1081030 notifikasi masuk tampil layar belakang hp tertelungkup", "1080x1920", 8),
+    ("P1081060 selfie kamera utama preview wajah layar belakang", "1080x1920", 8),
+    ("P1081070 hp diam meja sisi belakang layar belakang menampilkan jam", "3840x2160", 8),
+    ("P1081080 unboxing kotak itel", "3840x2160", 6),
+]
+VO_SHORT = ("HP dua jutaan... tapi punya layar di belakang! Ini Airtel A tiga ratus plus. Ada layar kecil dua koma nol "
+            "satu inci, tepat di samping kamera. Ada notifikasi? Langsung kelihatan, tanpa membalik HP. Lagu diputar, "
+            "cover albumnya muncul, dan bisa ganti lagu dari belakang. Yang paling berguna: selfie pakai kamera utama. "
+            "Kekurangannya: layar belakangnya kadang tidak responsif, dan redup di luar ruangan. Jadi susah buat selfie. "
+            "Menurutmu, layar belakang ini berguna... atau cuma gimmick?")
+VO_LONG = ("Halo semua, kali ini kita review itel A300 plus. Di dalam kotak ada charger dan casing. Desainnya tipis "
+           "dengan layar belakang kecil di samping kamera. Layar utamanya 6,78 inci dengan refresh rate 120 Hz. "
+           "Kamera utamanya bisa dipakai selfie lewat preview di layar belakang. Notifikasi masuk juga tampil di layar "
+           "belakang saat HP tertelungkup. Lagu yang diputar menampilkan cover album dan tombol kontrol. Harganya "
+           "sekitar Rp 1,9 juta. Menurut saya ini HP unik di kelasnya.")
+MODES = {"long": (VO_LONG, 40.0), "short": (VO_SHORT, 26.2)}
+COMPARE = ["transcript.json", "beats.json", "plan.json"]
+
+
+def ffmpeg():
+    from autocut_lib import media
+    return media.ffmpeg()
+
+
+def words(text, dur):
+    toks = text.split()
+    w = [len(t) + (6 if re.search(r"[.,!?:]$", t) else 0) + 3 for t in toks]
+    tot, t, out = sum(w), 0.0, []
+    for tok, ww in zip(toks, w):
+        d = dur * ww / tot
+        out.append({"w": tok, "s": round(t, 3), "e": round(t + d * 0.85, 3)})
+        t += d
+    return out
+
+
+def make_fixtures():
+    """Footage sintetis + VO senyap + transkrip. Dibuat sekali, dipakai ulang."""
+    base = os.path.join(WORK, "fixtures")
+    stamp = os.path.join(base, "ok.txt")
+    if os.path.exists(stamp):
+        return base
+    shutil.rmtree(base, ignore_errors=True)
+    fs = os.path.join(base, "footage")
+    os.makedirs(fs)
+    ff = ffmpeg()
+    print("Membuat footage sintetis (sekali saja)...", flush=True)
+    for name, size, dur in CLIPS:
+        subprocess.run([ff, "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                        f"testsrc2=size={size}:rate=25:duration={dur}", "-vf", "rotate=0.02*t*30:c=black",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                        os.path.join(fs, name + ".mp4")], check=True)
+    for mode, (text, dur) in MODES.items():
+        subprocess.run([ff, "-loglevel", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono",
+                        "-t", str(dur), os.path.join(base, f"vo_{mode}.mp3")], check=True)
+        with open(os.path.join(base, f"tr_{mode}.json"), "w", encoding="utf-8") as f:
+            json.dump({"words": words(text, dur)}, f, ensure_ascii=False)
+    open(stamp, "w").write("ok")
+    return base
+
+
+def write_config(path, fix, footage, mode, out, zoom=False):
+    p = lambda x: x.replace("\\", "/")  # noqa: E731
+    cfg = {
+        "project": {"vo": p(os.path.join(fix, f"vo_{mode}.mp3")), "script": "", "footage_dirs": [p(footage)],
+                    "output_dir": p(out), "storyboard": "", "sequence_name": f"Tes {mode}", "topic": "itel A300+"},
+        "transcribe": {"engine": "json", "json_path": p(os.path.join(fix, f"tr_{mode}.json"))},
+        "ai": {"caption": {"provider": "mock", "model": "mock"}, "planner": {"provider": "mock", "model": "mock"}},
+    }
+    if zoom:
+        cfg["zoom"] = {"enabled": True, "ratio": 0.5}
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=1)   # JSON = YAML yang sah
+
+
+def run(code_dir, mode, run_dir, fix, zoom=False):
+    """Jalankan autocut.py dari code_dir. Footage disalin per run supaya cache index tidak terbagi."""
+    shutil.rmtree(run_dir, ignore_errors=True)
+    footage = os.path.join(run_dir, "footage")
+    shutil.copytree(os.path.join(fix, "footage"), footage)
+    out = os.path.join(run_dir, "out")
+    os.makedirs(out)
+    cfg = os.path.join(run_dir, "config.yaml")
+    write_config(cfg, fix, footage, mode, out, zoom)
+    cmd = [sys.executable, os.path.join(code_dir, "autocut.py"), "-c", cfg]
+    if mode == "short":
+        cmd += ["--storyboard", STORYBOARD]
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+    r = subprocess.run(cmd, cwd=run_dir, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    with open(os.path.join(run_dir, "log.txt"), "w", encoding="utf-8") as f:
+        f.write(r.stdout + r.stderr)
+    if r.returncode != 0:
+        print((r.stdout + r.stderr)[-2500:])
+        raise SystemExit(f"[X] {mode} gagal dijalankan dengan kode di {code_dir}")
+    return out
+
+
+def outputs(out):
+    res = {}
+    for name in COMPARE:
+        fp = os.path.join(out, name)
+        res[name] = open(fp, encoding="utf-8").read() if os.path.exists(fp) else None
+    xmls = [x for x in os.listdir(out) if x.lower().endswith(".xml")]
+    if xmls:
+        txt = open(os.path.join(out, xmls[0]), encoding="utf-8").read()
+        res["XML"] = re.sub(r"<uuid>[^<]*</uuid>", "", txt)
+    return res
+
+
+def normalize(text, run_dir):
+    """Path folder run berbeda antara 'lama' dan 'baru' -> samakan sebelum dibandingkan."""
+    if text is None:
+        return None
+    for v in {run_dir, run_dir.replace("\\", "/"), run_dir.replace("\\", "\\\\")}:
+        text = text.replace(v, "<RUN>")
+    from urllib.parse import quote
+    text = text.replace(quote(run_dir.replace("\\", "/")), "<RUN>")
+    return text
+
+
+def prepare_ref(ref):
+    if os.path.isdir(ref):
+        return os.path.abspath(ref), None
+    tmp = tempfile.mkdtemp(prefix="autocut_ref_")
+    wt = os.path.join(tmp, "code")
+    r = subprocess.run(["git", "-C", ROOT, "worktree", "add", "--detach", wt, ref], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit(f"[X] Tidak bisa mengambil versi '{ref}' dari git:\n{r.stderr.strip()}\n"
+                         "Pakai --ref <folder kode lama> kalau belum ada git/commit.")
+    return wt, tmp
+
+
+def cleanup_ref(tmp):
+    if tmp:
+        subprocess.run(["git", "-C", ROOT, "worktree", "remove", "--force", os.path.join(tmp, "code")],
+                       capture_output=True)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def zoom_smoke(fix, mode):
+    out = run(ROOT, mode, os.path.join(WORK, f"zoom_{mode}"), fix, zoom=True)
+    xmls = [x for x in os.listdir(out) if x.lower().endswith(".xml")]
+    root = ET.parse(os.path.join(out, xmls[0])).getroot()
+    n_clip, n_zoom = 0, 0
+    for ci in root.find("sequence/media/video/track").findall("clipitem"):
+        n_clip += 1
+        for p in ci.iter("parameter"):
+            if p.findtext("parameterid") == "scale" and len(p.findall("keyframe")) == 2:
+                n_zoom += 1
+    ok = n_zoom > 0
+    print(f"  zoom {mode:5s}: {'OK' if ok else 'GAGAL'} ({n_zoom} dari {n_clip} klip punya keyframe zoom)")
+    return ok
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--ref", default="HEAD", help="git ref (default HEAD) atau folder kode pembanding")
+    ap.add_argument("--only", choices=["long", "short"], help="hanya satu mode")
+    ap.add_argument("--keep", action="store_true", help="jangan hapus tests/_work/ (untuk diperiksa)")
+    a = ap.parse_args()
+
+    fix = make_fixtures()
+    ref_dir, tmp = prepare_ref(a.ref)
+    all_same = True
+    try:
+        for mode in ([a.only] if a.only else ["long", "short"]):
+            print(f"\n== Mode {'panjang' if mode == 'long' else 'Shorts'}: {a.ref} vs kode sekarang", flush=True)
+            # lama & baru dijalankan bergantian di folder YANG SAMA (nama cache thumbnail bergantung pada path)
+            rd = os.path.join(WORK, f"{mode}_run")
+            old = outputs(run(ref_dir, mode, rd, fix))
+            if a.keep:
+                shutil.rmtree(rd + "_lama", ignore_errors=True)
+                shutil.copytree(rd, rd + "_lama")
+            new = outputs(run(ROOT, mode, rd, fix))
+            for name in COMPARE + ["XML"]:
+                o, n = normalize(old.get(name), rd), normalize(new.get(name), rd)
+                if o == n:
+                    print(f"  SAMA  {name}")
+                    continue
+                all_same = False
+                print(f"  BEDA  {name}")
+                diff = difflib.unified_diff((o or "").splitlines(), (n or "").splitlines(), "lama", "baru", n=1,
+                                            lineterm="")
+                for line in list(diff)[:40]:
+                    print("        " + line)
+        print("\n== Uji asap efek zoom (kode sekarang)")
+        zoom_ok = all(zoom_smoke(fix, m) for m in ([a.only] if a.only else ["long", "short"]))
+    finally:
+        cleanup_ref(tmp)
+        if not a.keep:
+            for d in os.listdir(WORK) if os.path.isdir(WORK) else []:
+                if d != "fixtures":
+                    shutil.rmtree(os.path.join(WORK, d), ignore_errors=True)
+    print("\nHASIL: " + ("SEMUA SAMA" if all_same else "ADA PERBEDAAN (periksa: disengaja atau bug?)")
+          + ("" if zoom_ok else " · uji zoom GAGAL"))
+    sys.exit(0 if all_same and zoom_ok else 1)
+
+
+if __name__ == "__main__":
+    main()

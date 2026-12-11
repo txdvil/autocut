@@ -1,0 +1,17 @@
+# data user / rahasia
+config.yaml
+projects/
+style_library/
+autocut_app.log
+_autocut_index/
+
+# python
+__pycache__/
+*.pyc
+
+# FFmpeg lokal (download sendiri)
+bin/*
+!bin/.keep
+
+# hasil tes
+tests/_work/

@@ -1,0 +1,87 @@
+# =====================================================================
+#  AutoCut VO -> Premiere  |  salin file ini menjadi config.yaml lalu isi
+#  Path Windows boleh pakai / atau \\  (contoh: D:/Konten/ReviewX/vo.mp3)
+# =====================================================================
+
+project:
+  vo: "D:/Konten/Review HP X/vo_elevenlabs.mp3"     # file VO dari ElevenLabs
+  script: "D:/Konten/Review HP X/naskah.txt"        # opsional; 1 baris/kalimat = 1 bagian. Kosongkan "" kalau tidak ada
+  footage_dirs:                                     # satu atau lebih folder B-roll (subfolder ikut dibaca)
+    - "D:/Konten/Review HP X/footage"
+    - "D:/Konten/Stok B-roll"
+  output_dir: "D:/Konten/Review HP X/autocut"       # tempat XML + laporan
+  storyboard: ""                                    # opsional: storyboard.json -> Mode Shorts (kosong = video panjang)
+  sequence_name: "Review HP X - AutoCut"
+  topic: "Review HP X, fokus kamera dan baterai"   # konteks singkat, membantu AI
+
+sequence:
+  preset: auto         # auto | h1080 | h4k | v1080 (Reels/TikTok/Shorts) | v4k | sq1080 | p45 | custom
+  orientation_match: prefer   # prefer = utamakan footage seorientasi | only = hanya seorientasi | any = campur
+  framing: fill        # fill = isi penuh (crop) | fit = muat utuh | none
+  center_factor: 1.0   # Mode Shorts: pengali geser crop horizontal (biarkan 1.0; hanya untuk penyesuaian halus)
+  fps: auto            # auto = ikut mayoritas footage, atau isi 23.976 / 25 / 29.97 / 30 / 60
+  width: auto          # auto atau angka, mis. 1920
+  height: auto         # auto atau angka, mis. 1080
+  min_shot: 1.5        # shot terpendek (detik)
+  max_shot: 4.0        # shot terpanjang sebelum dipotong lagi (detik)
+  include_broll_audio: false   # true = suara asli B-roll ikut di track A2
+  allow_reuse: false   # true = boleh pakai bagian klip yang sama berulang
+  markers: true        # tulis teks VO sebagai marker di sequence
+
+transcribe:
+  engine: local        # local (Whisper di PC, gratis) | openai (whisper-1, ~$0.006/menit)
+  model: medium        # local: small (cepat) | medium (disarankan) | large-v3 (paling akurat, berat)
+  language: id
+  device: auto         # auto | cpu | cuda (GPU NVIDIA)
+
+index:
+  frame_interval: 2.0      # ambil 1 frame tiap N detik footage. Lebih besar = lebih murah, kurang detail
+  frames_per_request: 6    # jumlah frame per panggilan AI
+  frame_width: 640         # lebar frame yang dikirim ke AI (px)
+  workers: 4               # analisis paralel
+  skip_head: 0.3           # lewati awal klip (sering goyang saat mulai rekam)
+
+ai:
+  # provider: anthropic | openai | gemini | ollama (lokal) | mock (uji coba tanpa AI)
+  caption:                 # AI yang "melihat" footage (dipakai paling banyak)
+    provider: anthropic
+    model: claude-haiku-5-5
+  planner:                 # AI yang memilih shot untuk tiap kalimat VO
+    provider: anthropic
+    model: claude-sonnet-5-5
+  # Contoh lain:
+  #   caption: {provider: openai, model: gpt-5-nano}     planner: {provider: openai, model: gpt-5-mini}
+  #   caption: {provider: gemini, model: gemini-3.6-flash}
+  #   caption: {provider: ollama, model: qwen2.5vl:7b}   (gratis, perlu GPU, install Ollama dulu)
+  #   Classai Router: caption: {provider: anthropic, model: claude-haiku-5.5}
+  #                   planner: {provider: anthropic, model: claude-sonnet-5.5}
+  #                   + api_keys.anthropic = key sk_live_… dan api_keys.anthropic_url = https://router.classai.id
+  #   Campur (footage ke API resmi, pemilih shot ke Classai): tambahkan base_url & api_key per AI, mis.
+  #     planner: {provider: anthropic, model: claude-sonnet-5.5, base_url: "https://router.classai.id", api_key: "sk_live_…"}
+
+api_keys:                  # boleh juga lewat environment variable ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY
+  anthropic: ""
+  openai: ""
+  gemini: ""
+  ollama_url: "http://localhost:11434"
+  anthropic_url: ""        # kosong = api.anthropic.com. Router Claude lain, mis. "https://router.classai.id"
+  openai_url: ""           # kosong = api.openai.com. Router format OpenAI, mis. "https://router.classai.id/v1"
+
+# Harga USD per 1 juta token [input, output], hanya untuk estimasi biaya di log. Update kalau harga berubah.
+prices:
+  claude-haiku-5-5: [0.10, 0.50]
+  claude-sonnet-5-5: [2.00, 10.00]
+  gpt-5-nano: [0.05, 0.40]
+  gpt-5-mini: [0.25, 2.00]
+  gemini-3.6-flash: [0.75, 3.75]
+  claude-haiku-5.5: [0.135, 0.412]     # Classai tier Prime (1 miliar kredit = $12,48)
+  claude-sonnet-5.5: [0.329, 1.647]
+
+# Efek zoom in / zoom out pelan sepanjang durasi potongan, dipasang acak di sebagian klip
+zoom:
+  enabled: false
+  ratio: 0.3          # bagian klip yang diberi zoom (0.3 = kira-kira 3 dari 10)
+  amount: 0.08        # besar zoom dari awal ke akhir potongan (0.08 = 8%)
+  direction: random   # random | in | out
+  min_sec: 1.0        # potongan lebih pendek dari ini tidak diberi zoom
+  seed: ""            # kosong = acakan tetap per nama sequence

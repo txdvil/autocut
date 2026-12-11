@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""AutoCut VO -> Premiere Pro
+
+Pemakaian:
+    python autocut.py                      # jalankan semua langkah dengan config.yaml
+    python autocut.py -c proyekA.yaml      # pakai config lain
+    python autocut.py --step index         # hanya indeks footage
+    python autocut.py --reindex            # paksa analisis ulang semua footage
+    python autocut.py --retranscribe       # paksa transkrip ulang VO
+    python autocut.py --step test_ai       # tes koneksi AI (teks + gambar), mis. untuk router Classai
+"""
+import argparse
+import os
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+import warnings  # noqa: E402
+warnings.filterwarnings("ignore", module="huggingface_hub")
+
+from autocut_lib import __version__, providers  # noqa: E402
+from autocut_lib.beats import build_beats  # noqa: E402
+from autocut_lib.config import load_config  # noqa: E402
+from autocut_lib.export_xml import export  # noqa: E402
+from autocut_lib.indexer import index_footage  # noqa: E402
+from autocut_lib.planner import plan  # noqa: E402
+from autocut_lib.report import write_report  # noqa: E402
+from autocut_lib.transcribe import transcribe  # noqa: E402
+from autocut_lib.util import Timer, log  # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser(description="AutoCut: rough cut B-roll otomatis dari VO untuk Premiere Pro")
+    ap.add_argument("-c", "--config", default="config.yaml")
+    ap.add_argument("--step", choices=["all", "index", "transcribe", "learn", "learn_edit", "test_ai"], default="all")
+    ap.add_argument("--storyboard", default="", help="storyboard.json -> Mode Shorts")
+    ap.add_argument("--prproj", default="", help="project hasil editan (untuk --step learn_edit)")
+    ap.add_argument("--reindex", action="store_true")
+    ap.add_argument("--retranscribe", action="store_true")
+    args = ap.parse_args()
+
+    log(f"=== AutoCut v{__version__} ===")
+    if args.step == "test_ai":
+        from autocut_lib.aitest import run_test
+        cfg = load_config(args.config, need_project=False)
+        log("\n[Tes AI] Koneksi teks dan gambar")
+        run_test(cfg, log)
+        return
+    if args.step == "learn_edit":
+        from autocut_lib.learn import learn_edit
+        cfg = load_config(args.config, need_project=False)
+        log("\n[Belajar] Mempelajari hasil editan kamu dari rough cut AutoCut")
+        with Timer("learn_edit"):
+            learn_edit(cfg, os.path.abspath(args.prproj))
+        _finish(cfg)
+        log("\nSELESAI BELAJAR!")
+        return
+    if args.step == "learn":
+        from autocut_lib.learn import learn
+        cfg = load_config(args.config, need_project=False)
+        log("\n[Belajar] Mempelajari gaya editing dari video-video kamu")
+        with Timer("learn"):
+            learn(cfg)
+        _finish(cfg)
+        log("\nSELESAI BELAJAR!")
+        return
+    cfg = load_config(args.config)
+    sb = None
+    sb_path = os.path.abspath(args.storyboard) if args.storyboard else cfg["project"].get("storyboard")
+    if sb_path:
+        from autocut_lib.storyboard import apply_shorts_settings, load_storyboard
+        sb = load_storyboard(sb_path)
+        apply_shorts_settings(cfg, sb)
+        log(f"MODE SHORTS - storyboard: {os.path.basename(sb_path)} ({len(sb['rows'])} baris)")
+
+    log("\n[1/5] Indeks footage")
+    with Timer("index"):
+        index = index_footage(cfg, force=args.reindex)
+    if args.step == "index":
+        return _finish(cfg)
+
+    log("\n[2/5] Transkrip VO")
+    with Timer("transcribe"):
+        tr = transcribe(cfg, force=args.retranscribe)
+    if args.step == "transcribe":
+        return _finish(cfg)
+
+    if sb:
+        log("\n[3/5] Mencocokkan storyboard ke VO & memecah jadi shot")
+        from autocut_lib.storyboard import build_storyboard_beats
+        beats, _anchors = build_storyboard_beats(cfg, tr, sb)
+    else:
+        _apply_tempo(cfg, index)
+        log("\n[3/5] Memecah VO menjadi shot")
+        beats = build_beats(cfg, tr)
+
+    log("\n[4/5] Mencocokkan VO dengan footage")
+    _extra = None
+    with Timer("plan"):
+        if sb:
+            from autocut_lib.shorts_planner import plan_shorts
+            shots, clipmap, _extra = plan_shorts(cfg, beats, index, sb)
+        else:
+            shots, clipmap = plan(cfg, beats, index)
+
+    log("\n[5/5] Menulis XML untuk Premiere")
+    xml_path = export(cfg, shots, clipmap, tr, beats, _extra if sb else None)
+    lines, total = providers.USAGE.report(cfg["prices"])
+    rep = write_report(cfg, shots, lines, total, xml_path, _extra if sb else None, beats if sb else None)
+    _finish(cfg)
+    log("\nSELESAI!")
+    log(f"  XML     : {xml_path}")
+    log(f"  Laporan : {rep}")
+    log("  Di Premiere: File > Import > pilih file XML di atas.")
+
+
+def _apply_tempo(cfg, index):
+    st = cfg.get("style", {})
+    if not (st.get("enabled", True) and st.get("use_tempo", True)):
+        return
+    from autocut_lib.export_xml import resolve_format
+    from autocut_lib.learn import load_style
+    style, _ = load_style(cfg)
+    w, h, _ = resolve_format(cfg, list(index["clips"].values()))
+    o = "v" if h > w else "h"
+    from autocut_lib.templates import get_template
+    tid = cfg["project"].get("template") or ""
+    tp = get_template(cfg, tid) if tid and tid != "full" else None
+    if tp and tp.get("tempo"):
+        t = tp["tempo"]
+        log(f"\n    Tempo template '{tp['name']}'")
+    elif style and style.get("tempo"):
+        t = style["tempo"].get(o) or next(iter(style["tempo"].values()))
+    else:
+        return
+    smin = round(max(0.7, t["p25"] * 0.9), 2)
+    smax = round(max(smin + 0.6, min(8.0, t["p75"] * 1.15)), 2)
+    cfg["sequence"]["min_shot"], cfg["sequence"]["max_shot"] = smin, smax
+    log(f"\n    Tempo mengikuti gaya kamu: shot {smin}-{smax} dtk (median video lama {t['median']} dtk)")
+
+
+def _finish(cfg):
+    lines, total = providers.USAGE.report(cfg["prices"])
+    if lines:
+        log("\nPemakaian AI sesi ini:")
+        for ln in lines:
+            log(ln)
+        if total:
+            log(f"    TOTAL estimasi: ~${total:.4f}")
+
+
+if __name__ == "__main__":
+    main()
