@@ -1,0 +1,13 @@
+<!-- pop_text: teks putih Anton, kata kunci *bertanda bintang* oranye. Masuk sama dengan big_number.
+     data: {text} -->
+<style>
+.txt{font-size:1em;color:var(--ink);line-height:1.05;max-width:9.5em;overflow-wrap:break-word}
+</style>
+<script>
+const BASE = VERTICAL ? 150 : 120;
+function setup() {
+  g.innerHTML = `<div class="txt d o">${marked(DATA.text)}</div>`;
+  return {anim: 0.2, preview: 0};
+}
+function render(t) { popIn(g, t); }
+</script>

@@ -17,6 +17,8 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
      dan storyboard ber-graphic dengan graphics mati tetap seperti dulu
   6. jadwal grafis (kode sekarang saja): trigger_word (meleset <= 3 frame), durasi sesuai aturan, tanpa tumpang
      tindih, kepadatan, prioritas graphic eksplisit, tabrakan digeser/dibatalkan
+  7. render grafis (kode sekarang saja, butuh Chrome/Edge): nama file G01_<tipe>.mov, ProRes 4444 beralpha,
+     jumlah frame, PNG frame ke-6 di area aman Shorts, klip di V2 tanpa efek, angka grafis = angka VO
 Keluar dengan kode 0 kalau semua sama.
 """
 import argparse
@@ -250,6 +252,60 @@ def schedule_check_plan(items, beats, fps=25):
     return not errs
 
 
+def _alpha_bbox(png):
+    import numpy as np
+    raw = subprocess.run([ffmpeg(), "-v", "error", "-i", png, "-f", "rawvideo", "-pix_fmt", "rgba", "-"],
+                         capture_output=True, check=True).stdout
+    a = np.frombuffer(raw, np.uint8).reshape(1920, 1080, 4)[:, :, 3]
+    ys, xs = np.nonzero(a > 16)
+    return (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())) if len(xs) else None
+
+
+def render_check(out, plan, xml_path):
+    """Kriteria SPEC bagian 9 no. 1-4 untuk hasil render Shorts itel (1080x1920, 25 fps)."""
+    from autocut_lib import media
+    errs = []
+    live = [x for x in plan if x["status"] != "dibatalkan"]
+    if any(not x.get("clip") for x in live):
+        errs.append("ada grafis terjadwal yang tidak dirender: " + ", ".join(x["row"] for x in live
+                                                                            if not x.get("clip")))
+    for n, x in enumerate([x for x in live if x.get("clip")], 1):
+        name = f"G{n:02d}_{x['type']}"
+        mov, png = os.path.join(out, "graphics", name + ".mov"), os.path.join(out, "graphics", name + ".png")
+        if x["clip"] != name + ".mov" or not os.path.exists(mov) or not os.path.exists(png):
+            errs.append(f"{x['row']}: file {name}.mov/.png tidak ada")
+            continue
+        pr = subprocess.run([media.ffprobe(), "-v", "error", "-select_streams", "v", "-count_frames", "-show_entries",
+                             "stream=codec_name,pix_fmt,nb_read_frames", "-of", "json", mov],
+                            capture_output=True, text=True).stdout
+        st = json.loads(pr)["streams"][0]
+        if st["codec_name"] != "prores" or not st["pix_fmt"].startswith("yuva"):
+            errs.append(f"{name}: bukan ProRes beralpha ({st['codec_name']} {st['pix_fmt']})")
+        if int(st["nb_read_frames"]) != x["end_frame"] - x["start_frame"]:
+            errs.append(f"{name}: {st['nb_read_frames']} frame, harusnya {x['end_frame'] - x['start_frame']}")
+        bb = _alpha_bbox(png)
+        if not bb:
+            errs.append(f"{name}: PNG frame ke-6 kosong (belum terbaca)")
+        elif bb[2] > 1080 - 140 or bb[3] > 1920 - 480 or (x["position"] == "top" and not (250 <= bb[1]
+                                                                                          and bb[3] <= 770)):
+            errs.append(f"{name}: di luar area aman Shorts {bb}")
+    trs = ET.parse(xml_path).getroot().find("sequence/media/video").findall("track")
+    gis = trs[1].findall("clipitem") if len(trs) > 1 else []
+    want = [(x["clip"], x["start_frame"], x["end_frame"]) for x in sorted(live, key=lambda x: x["start_frame"])
+            if x.get("clip")]
+    have = [(c.findtext("name"), int(c.findtext("start")), int(c.findtext("end"))) for c in gis]
+    if have != want:
+        errs.append(f"XML V2: {have} harusnya {want}")
+    if any(c.find("filter") is not None or c.findtext("alphatype") != "straight" for c in gis):
+        errs.append("klip grafis di XML punya efek / alpha bukan straight")
+    s2 = next((x for x in plan if x["row"] == "S2"), {})
+    if s2.get("angka_vo") != "cocok":
+        errs.append(f"S2 angka grafis vs VO: {s2.get('angka_vo')}")
+    for e in errs:
+        print("  render: " + e)
+    return not errs
+
+
 def schedule_unit_check():
     """Uji jadwal dengan data buatan: durasi dijepit, tabrakan digeser, kepadatan, kata pemicu tak ketemu,
     geseran yang keluar dari baris dibatalkan."""
@@ -318,7 +374,7 @@ def graphic_schema_check(fix):
     json.dump(sb, open(sbp, "w", encoding="utf-8"), ensure_ascii=False)
 
     def check(on):
-        out = run(ROOT, "short", os.path.join(rd, "on" if on else "off"), fix, graphics=on, storyboard=sbp)
+        out = run(ROOT, "short", os.path.join(rd, "on" if on else "off"), fix, zoom=on, graphics=on, storyboard=sbp)
         beats = json.load(open(os.path.join(out, "beats.json"), encoding="utf-8"))
         got = {b["storyboard"]: b["graphic"]["type"] for b in beats if b.get("graphic")}
         xmls = [x for x in os.listdir(out) if x.lower().endswith(".xml")]
@@ -326,7 +382,10 @@ def graphic_schema_check(fix):
         if on:
             plan_ok = schedule_check_plan(json.load(open(os.path.join(out, "graphics_plan.json"), encoding="utf-8")),
                                           beats)
-            return got == GRAPHIC_EXPECT and any(n.startswith("[box] KADANG") for n in names) and plan_ok, got
+            plan = json.load(open(os.path.join(out, "graphics_plan.json"), encoding="utf-8"))
+            rend_ok = render_check(out, plan, os.path.join(out, xmls[0]))
+            return (got == GRAPHIC_EXPECT and any(n.startswith("[box] KADANG") for n in names) and plan_ok
+                    and rend_ok), got
         return not got and not any(n.startswith("[") for n in names), got
 
     ok = schedule_unit_check() and ok
@@ -335,8 +394,8 @@ def graphic_schema_check(fix):
     if not on_ok:
         print(f"  grafis menyala: dapat {got}")
     ok = ok and on_ok and off_ok
-    print(f"  skema & jadwal graphic: {'OK' if ok else 'GAGAL'} (validasi, konversi onscreen_text, beats & marker, "
-          f"jadwal; mati = seperti dulu: {'OK' if off_ok else 'GAGAL'})")
+    print(f"  skema, jadwal & render graphic: {'OK' if ok else 'GAGAL'} (validasi, konversi onscreen_text, beats & "
+          f"marker, jadwal, render + XML V2; mati = seperti dulu: {'OK' if off_ok else 'GAGAL'})")
     return ok
 
 

@@ -234,7 +234,26 @@ def zoom_keys(base, direction, sin, length_f, amount):
     return [(sin, a), (sin + max(1, length_f - 1), b)]
 
 
-def export(cfg, shots, clipmap, transcript, beats, extra=None):
+def graphic_track(B, video, graphics, track_no, w, h):
+    """Grafis (ProRes 4444 + alpha, seukuran sequence) di track `track_no` (1 = B-roll, default 2 = V2).
+    Track kosong di antaranya dibuat supaya nomor track sesuai. Tanpa efek Motion/zoom."""
+    tracks = video.findall("track")
+    while len(tracks) < track_no:
+        tr = _sub(video, "track")
+        tracks.append(tr)
+    tr = tracks[track_no - 1]
+    for g in sorted(graphics, key=lambda x: x["start_frame"]):
+        n = g["end_frame"] - g["start_frame"]
+        info = {"duration": n / B.fps, "width": w, "height": h, "has_video": True, "has_audio": False}
+        ci = B.clipitem(tr, g["file"], info, g["start_frame"], g["end_frame"], 0, name=g["clip"])
+        _sub(ci, "alphatype", "straight")
+    for t in tracks[1:]:
+        if t.find("enabled") is None:
+            _sub(t, "enabled", "TRUE")
+            _sub(t, "locked", "FALSE")
+
+
+def export(cfg, shots, clipmap, transcript, beats, extra=None, graphics=None):
     seq = cfg["sequence"]
     w, h, fps = resolve_format(cfg, list(clipmap.values()))
     framing = str(seq.get("framing", "fill")).lower()
@@ -300,6 +319,10 @@ def export(cfg, shots, clipmap, transcript, beats, extra=None):
             broll_audio.append((s["path"], info, rin, rout, sin))
     _sub(v1, "enabled", "TRUE")
     _sub(v1, "locked", "FALSE")
+    if graphics:
+        no = max(2, int((cfg.get("graphics") or {}).get("track") or 2))
+        graphic_track(B, video, graphics, no, w, h)
+        log(f"    Grafis: {len(graphics)} klip di V{no}")
 
     # ---- audio
     audio = _sub(media, "audio")

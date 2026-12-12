@@ -168,6 +168,40 @@ RULES = {
 }
 PERSISTENT = ("chapter", "battery_hud")     # video panjang: boleh menetap bersamaan dengan grafis lain
 LEAD_FRAMES = 2                               # muncul 2 frame sebelum kata pemicu
+FROM_TO_LEAD = 0.3
+
+
+def graphic_numbers(g):
+    """Angka yang tampil di grafis, dalam bentuk ternormalisasi (sama dengan parser vo_anchor)."""
+    from .storyboard import normalize_tokens
+    d = g.get("data") or {}
+    tp = g["type"]
+    if tp == "counter" and d.get("format") == "duration":
+        try:
+            v = float(str(d.get("value")).replace(",", "."))
+            jam, mnt = int(v), int(round((v - int(v)) * 60))
+            if mnt == 60:
+                jam, mnt = jam + 1, 0
+            text = f"{jam} jam {mnt} menit" if mnt else f"{jam} jam"
+        except (TypeError, ValueError):
+            text = str(d.get("value"))
+    elif tp in ("big_number", "counter"):
+        text = f"{d.get('value', '')} {d.get('unit', '')}"
+    elif tp == "from_to":
+        text = f"{d.get('from', '')} {d.get('to', '')}"
+    else:
+        text = f"{d.get('text', '')} {d.get('label', '')}"
+    return [t for t in normalize_tokens(text) if re.search(r"\d", t)]
+
+
+def check_numbers(g, row_toks):
+    """Kriteria SPEC bagian 9 no. 4: angka di grafis harus sama dengan angka yang diucapkan di VO baris itu.
+    Hasil: None (grafis tanpa angka), "cocok", atau "tidak ada di VO: ..."."""
+    nums = graphic_numbers(g)
+    if not nums:
+        return None
+    miss = [n for n in nums if n not in set(row_toks)]
+    return "cocok" if not miss else "tidak ada di VO: " + ", ".join(miss)
 
 
 def _find_trigger(toks, owner, words, trigger, t0, t1):
@@ -219,7 +253,15 @@ def schedule(sb, transcript, beats, anchors, fps, vertical, warn=print):
                      "muncul di awal vo_anchor")
             else:
                 it["trigger_at"] = round(at, 3)
-                start = max(0.0, at - LEAD_FRAMES / fps)
+                # from_to: nilai `to` tepat di kata pemicu, `from` 0,3 dtk sebelumnya (SPEC bagian 3)
+                lead = FROM_TO_LEAD if g["type"] == "from_to" else LEAD_FRAMES / fps
+                start = max(0.0, at - lead)
+        nums = check_numbers(g, toks[tok_at(a["word_index"]):(tok_at(anchors[k + 1]["word_index"])
+                                                                if k + 1 < len(anchors) else len(toks))])
+        if nums is not None:
+            it["angka_vo"] = nums
+            if nums != "cocok":
+                warn(f"Grafis {a['id']}: angka {nums.split(': ', 1)[1]} tidak diucapkan di VO baris ini")
         persistent = (not vertical) and g["type"] in PERSISTENT
         if persistent:
             dur = None                       # sampai chapter berikutnya / akhir VO (diisi di bawah)

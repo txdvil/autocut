@@ -117,11 +117,12 @@ def main():
         else:
             shots, clipmap = plan(cfg, beats, index)
 
+    gfx = None
     if sb and cfg["graphics"].get("enabled"):
-        _schedule_graphics(cfg, sb, tr, beats, _anchors, clipmap)
+        gfx = _schedule_graphics(cfg, sb, tr, beats, _anchors, clipmap)
 
     log("\n[5/5] Menulis XML untuk Premiere")
-    xml_path = export(cfg, shots, clipmap, tr, beats, _extra if sb else None)
+    xml_path = export(cfg, shots, clipmap, tr, beats, _extra if sb else None, graphics=gfx)
     lines, total = providers.USAGE.report(cfg["prices"])
     rep = write_report(cfg, shots, lines, total, xml_path, _extra if sb else None, beats if sb else None)
     _finish(cfg)
@@ -140,13 +141,22 @@ def _schedule_graphics(cfg, sb, tr, beats, anchors, clipmap):
     w, h, fps = resolve_format(cfg, list(clipmap.values()))
     log("\n[+] Jadwal grafis")
     items = schedule(sb, tr, beats, anchors, fps, h > w, warn)
-    write_json(out_path(cfg, "graphics_plan.json"), items)
     for x in items:
         when = "" if x["status"] == "dibatalkan" else f"{x['start']:6.2f}-{x['end']:6.2f} dtk"
         log(f"    {x['row']:4s} {x['type']:12s} {when:18s} {x['status']}" + (f" ({x['note']})" if x["note"] else ""))
     kept = sum(1 for x in items if x["status"] != "dibatalkan")
-    log(f"    {kept} dari {len(items)} grafis dijadwalkan (render menyusul)")
-    return items
+    log(f"    {kept} dari {len(items)} grafis dijadwalkan")
+    done = []
+    if kept:
+        from autocut_lib.motion import MotionError, render_graphics
+        log("    Render grafis (ProRes 4444 + alpha):")
+        try:
+            with Timer("graphics"):
+                done = render_graphics(cfg, items, w, h, fps, cfg["project"]["output_dir"])
+        except MotionError as e:
+            warn(f"Grafis tidak dirender: {e} -> XML tetap dibuat dengan marker teks saja")
+    write_json(out_path(cfg, "graphics_plan.json"), items)
+    return done
 
 
 def _apply_tempo(cfg, index):

@@ -1,0 +1,36 @@
+<!-- from_to: nilai `from` putih 60% di atas, panah ke bawah tergambar 0,15 dtk, nilai `to` oranye besar
+     (skala 0,85 -> 1,0 dalam 0,2 dtk) tepat di kata pemicu (TO_AT); `from` muncul 0,3 dtk sebelumnya.
+     data: {from, to, label} -->
+<style>
+.lbl{font-size:.2em;color:var(--ink);margin-bottom:.2em}
+.from{font-size:.6em;color:var(--ink);white-space:nowrap}
+.to{font-size:1em;white-space:nowrap}
+svg{width:.5em;height:.62em;margin:.08em 0;overflow:visible}
+svg path{fill:none;stroke:var(--accent);stroke-width:11;stroke-linecap:round;stroke-linejoin:round}
+.v svg path.bg{stroke:rgba(8,8,10,.92);stroke-width:25}
+</style>
+<script>
+const BASE = VERTICAL ? 220 : 190;
+const TO_AT = CFG.TO_AT == null ? 0.3 : CFG.TO_AT;
+const FROM_AT = Math.max(0, TO_AT - 0.3);
+let fromEl, toEl, arrows;
+function setup() {
+  const lbl = DATA.label ? `<div class="lbl t o">${marked(DATA.label)}</div>` : '';
+  const d = 'M50 4 L50 92 M22 64 L50 92 L78 64';
+  g.innerHTML = `${lbl}<div class="from d o">${esc(DATA.from)}</div>` +
+    `<svg viewBox="0 0 100 100"><path class="bg" d="${d}"/><path d="${d}"/></svg>` +
+    `<div class="to d o acc">${esc(DATA.to)}</div>`;
+  fromEl = g.querySelector('.from'); toEl = g.querySelector('.to'); arrows = [...g.querySelectorAll('svg path')];
+  arrows.forEach(p => { const L = p.getTotalLength(); p.style.strokeDasharray = L; p.dataset.len = L; });
+  return {anim: TO_AT + 0.2, preview: TO_AT};
+}
+function render(t) {
+  g.style.opacity = 1;
+  const lbl = g.querySelector('.lbl');
+  [lbl, fromEl].forEach(el => el && popIn(el, t, FROM_AT));
+  const a = easeOut(prog(t, TO_AT - 0.15, 0.15));
+  arrows.forEach(p => { p.style.strokeDashoffset = p.dataset.len * (1 - a); p.style.opacity = a > 0 ? 1 : 0; });
+  if (t < TO_AT) { toEl.style.opacity = 0; toEl.style.transform = 'scale(.85)'; }
+  else popIn(toEl, t, TO_AT);
+}
+</script>

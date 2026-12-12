@@ -44,6 +44,7 @@ AI memilih momen klip per beat (`plan.json`) → XML + `laporan.html`.
 | `shorts_planner.py` | pemilih klip mode Shorts (terpisah agar mode panjang tak tersentuh), **pembagian klip global** |
 | `padanan.py` | padanan kata Shorts (notifikasi ≈ panggilan masuk ≈ pesan masuk, lagu ≈ musik, …) + grup tambahan `padanan:` di config; dipakai di prompt & skor kata kunci `shorts_planner.py` |
 | `grafis.py` | skema `graphic` storyboard (SPEC-grafis bagian 1 & 3): `TYPES` per fase, `validate`, `from_onscreen_text` (angka → `big_number`, lain → `pop_text`), `marker_text`, `apply_to_storyboard` (hanya kalau `graphics.enabled`), `schedule` (waktu + aturan bagian 2 → `graphics_plan.json`) |
+| `motion.py`, `grafik/*.html` | render grafis fase 1 (langkah 4): Chrome/Edge headless lewat DevTools (stdlib) → ProRes 4444 alpha `graphics/G01_<tipe>.mov` + PNG frame ke-6; area aman Shorts/panjang; frame diam diulang FFmpeg `tpad`; demo `python -m autocut_lib.motion --demo <dir> --size 1080x1920` |
 | `subject.py` | posisi subjek 0–1 untuk shot terpilih (vision, cache `subjects.json`) |
 | `tests/regresi.py` | tes regresi (lihat di bawah) |
 
@@ -68,7 +69,8 @@ v0.9.1 rumus crop · **v0.9.2** pembagian klip global Shorts + Base URL (Classai
 ±15 menit tanpa tab, versi lama ditutup otomatis saat versi baru dibuka) · **v0.9.5** padanan kata di prompt &
 skor kata kunci Shorts (langkah 1 SPEC-grafis) · **v0.9.6** config `graphics` + skema `graphic` + konversi
 `onscreen_text` (langkah 2; belum ada render) · **v0.9.7** jadwal grafis: waktu dari `trigger_word` + aturan durasi,
-kepadatan, tabrakan → `graphics_plan.json` (langkah 3).
+kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render grafis fase 1 (big_number, counter,
+from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -114,11 +116,14 @@ kepadatan, tabrakan → `graphics_plan.json` (langkah 3).
   (spesifikasi tidak mengatur): graphic eksplisit menang atas hasil konversi `onscreen_text`, lalu yang lebih awal.**
   Tabrakan → geser ke akhir grafis lain; kalau mulai + durasi minimum melewati akhir baris → dibatalkan. Semua
   frame-aligned (`start_frame`/`end_frame`). Hasil di `graphics_plan.json` (juga yang dibatalkan + alasannya).
-  Fixture itel: 4 dari 7 grafis lolos (kepadatan). Berikutnya langkah 4: render fase 1 + XML.
-  - Prototipe render (Chrome headless → ProRes 4444, sudah terbukti alpha transparan di Premiere) ada di branch
-    lokal `wip/grafik-tahap-a` (belum di-push); dipakai ulang sebagai mesin render di langkah 4.
-  - Usulan ke user (menunggu keputusan): Chrome headless menggantikan cairo (pycairo belum terpasang, pip diblokir);
-    mode panjang pakai `grafik.json` (spesifikasi hanya punya storyboard);
+  Fixture itel: 4 dari 7 grafis lolos (kepadatan).
+  Langkah 4 selesai (v0.9.8): **render pakai Chrome headless, bukan cairo** (pycairo tak terpasang); mesin dari
+  prototipe branch lokal `wip/grafik-tahap-a` (kini tak dipakai lagi). from_to mulai 0,3 dtk sebelum kata pemicu
+  (`to` tepat di kata pemicu). Pratinjau counter = angka akhir, from_to = frame ke-6 setelah `to`. Gagal render
+  (tanpa Chrome) → warn, XML tetap dengan marker. `graphics_plan.json` punya `clip`, `file`, `png`, `angka_vo`.
+  Font Anton/Inter belum terpasang di PC user → fallback Impact/Segoe UI + warn.
+  **Belum dicek di Premiere: klip V2 grafis (alpha, posisi, durasi).** Berikutnya langkah 5: bagian "Grafis" di laporan.
+  - Usulan ke user (menunggu keputusan): mode panjang pakai `grafik.json` (spesifikasi hanya punya storyboard);
     `shot_type` (bagian 7) di balik opsi default mati. Anton & Inter belum terpasang di PC user.
   - Selera user: lebih suka **typography** daripada diagram. Paket pertama: spec besar (`big_number`/`counter`),
     judul bagian (`chapter` + `title_card`), kata kunci (`pop_text`); lalu subtitle kinetik untuk Shorts

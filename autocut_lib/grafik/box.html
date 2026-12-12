@@ -1,0 +1,18 @@
+<!-- box: kotak oranye tersapu dari kiri dalam 0,2 dtk, teks putih tebal di dalamnya (maks 2 baris).
+     data: {text} -->
+<style>
+#bx{background:var(--accent);padding:.18em .42em .14em;border-radius:.08em;box-shadow:0 .06em .3em rgba(0,0,0,.45)}
+.txt{font-size:1em;color:var(--ink);line-height:1.05;max-width:8.5em}
+</style>
+<script>
+const BASE = VERTICAL ? 110 : 90;
+function setup() {
+  g.innerHTML = `<div id="bx"><div class="txt d">${esc(DATA.text)}</div></div>`;
+  return {anim: 0.2, preview: 0};
+}
+function render(t) {
+  const p = easeOut(prog(t, 0, 0.2));
+  g.style.opacity = 1;
+  document.getElementById('bx').style.clipPath = `inset(-1em ${(1 - p) * 100}% -1em -1em)`;
+}
+</script>

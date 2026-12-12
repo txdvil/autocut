@@ -1,0 +1,18 @@
+<!-- big_number: label kecil di atas, angka Anton oranye besar, satuan putih lebih kecil.
+     Masuk: skala 0,85 -> 1,0 dalam 0,2 dtk. data: {value, unit, label} -->
+<style>
+.lbl{font-size:.2em;color:var(--ink);margin-bottom:.18em}
+.row{display:flex;align-items:baseline;gap:.08em;white-space:nowrap}
+.val{font-size:1em}
+.unit{font-size:.42em;color:var(--ink)}
+</style>
+<script>
+const BASE = VERTICAL ? 260 : 220;
+function setup() {
+  const lbl = DATA.label ? `<div class="lbl t o">${marked(DATA.label)}</div>` : '';
+  const unit = DATA.unit ? `<span class="unit d o">${esc(DATA.unit)}</span>` : '';
+  g.innerHTML = `${lbl}<div class="row"><span class="val d o acc">${esc(DATA.value)}</span>${unit}</div>`;
+  return {anim: 0.2, preview: 0};
+}
+function render(t) { popIn(g, t); }
+</script>
