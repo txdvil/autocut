@@ -64,6 +64,7 @@ function placeZone() {
 function fit(base) {
   // kecilkan ukuran dasar sampai grafis muat di zona (ruang untuk outline/bayangan disisakan)
   const z = placeZone();
+  g.style.maxWidth = (z.w - 24) + 'px';       // teks panjang pindah baris dulu sebelum dikecilkan
   let s = base;
   g.style.fontSize = s + 'px';
   for (let i = 0; i < 40; i++) {
