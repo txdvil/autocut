@@ -15,6 +15,8 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
   4. cek padanan kata Shorts (notifikasi ~ panggilan masuk) dan daftar padanan ada di prompt
   5. skema graphic (kode sekarang saja): validasi, konversi onscreen_text, graphic di beats.json & marker,
      dan storyboard ber-graphic dengan graphics mati tetap seperti dulu
+  6. jadwal grafis (kode sekarang saja): trigger_word (meleset <= 3 frame), durasi sesuai aturan, tanpa tumpang
+     tindih, kepadatan, prioritas graphic eksplisit, tabrakan digeser/dibatalkan
 Keluar dengan kode 0 kalau semua sama.
 """
 import argparse
@@ -218,6 +220,75 @@ GRAPHIC_EXPECT = {"S1": "big_number", "S2": "big_number", "S3": "pop_text", "S4"
                   "S5": "pop_text", "S6": "box", "S7": "pop_text"}
 
 
+def schedule_check_plan(items, beats, fps=25):
+    """Kriteria SPEC bagian 9 untuk graphics_plan.json hasil fixture itel (Shorts, 25 fps)."""
+    errs = []
+    live = [x for x in items if x["status"] != "dibatalkan"]
+    s2 = next((x for x in items if x["row"] == "S2"), None)
+    if not s2 or s2["status"] == "dibatalkan" or s2["trigger_at"] is None:
+        errs.append("S2 (graphic eksplisit + trigger_word) harus tetap ada dan kata pemicunya ketemu")
+    elif abs(s2["start_frame"] - s2["trigger_at"] * fps) > 3:
+        errs.append(f"S2 meleset {abs(s2['start_frame'] - s2['trigger_at'] * fps):.1f} frame dari kata pemicu")
+    if not any(x["row"] == "S6" and x["status"] != "dibatalkan" and abs(x["dur"] - 2.5) < 0.05 for x in items):
+        errs.append("S6 (box, duration_sec 2.5) harus tetap ada dengan durasi 2,5 dtk")
+    for x in live:
+        if not 1.5 - 1e-6 <= x["dur"] <= 3.0 + 1e-6:
+            errs.append(f"{x['row']} durasi {x['dur']} di luar 1,5-3 dtk")
+    live.sort(key=lambda x: x["start"])
+    for a, b in zip(live, live[1:]):
+        if b["start_frame"] < a["end_frame"]:
+            errs.append(f"{a['row']} dan {b['row']} tumpang tindih")
+    def bi(t):
+        return next(i for i, b in enumerate(beats) if b["start"] - 1e-6 <= t < b["end"] or i == len(beats) - 1)
+    idx = sorted(bi(x["start"]) for x in live)
+    if any(b - a < 2 for a, b in zip(idx, idx[1:])):
+        errs.append(f"kepadatan dilanggar (indeks beat {idx})")
+    if not any(x["status"] == "dibatalkan" and "kepadatan" in x["note"] for x in items):
+        errs.append("fixture itel seharusnya punya grafis yang dibatalkan karena kepadatan")
+    for e in errs:
+        print("  jadwal: " + e)
+    return not errs
+
+
+def schedule_unit_check():
+    """Uji jadwal dengan data buatan: durasi dijepit, tabrakan digeser, kepadatan, kata pemicu tak ketemu,
+    geseran yang keluar dari baris dibatalkan."""
+    from autocut_lib import grafis
+    words = [{"w": f"kata{i}", "s": i * 0.5, "e": i * 0.5 + 0.4} for i in range(26)]
+    tr = {"words": words, "duration": 13.0}
+    #          S1    S2    S3    S4    S5    S6     S7
+    cuts = [0, 1.0, 2.0, 6.0, 7.0, 8.0, 10.0, 13.0]
+    beats = [{"id": f"B{i + 1}", "storyboard": f"S{i + 1}", "start": cuts[i], "end": cuts[i + 1]} for i in range(7)]
+    anchors = [{"id": f"S{i + 1}", "word_index": int(cuts[i] * 2), "start": cuts[i]} for i in range(7)]
+    rows = [{"id": f"S{i + 1}"} for i in range(7)]
+    rows[0]["graphic"] = {"type": "pop_text", "data": {"text": "a"}, "duration_sec": 9}         # 0-3 (dijepit)
+    rows[2]["graphic"] = {"type": "box", "data": {"text": "b"}}                                # 2,0 -> digeser ke 3,0
+    rows[3]["graphic"] = {"type": "pop_text", "data": {"text": "c"}}                           # 1 beat dari S3: batal
+    rows[4]["graphic"] = {"type": "pop_text", "data": {"text": "d"}, "trigger_word": "zzz"}   # pemicu tak ketemu
+    rows[5]["graphic"] = {"type": "box", "data": {"text": "e"}, "duration_sec": 3}            # bertetangga S5: batal
+    rows[6]["graphic"] = {"type": "pop_text", "data": {"text": "f"}, "trigger_word": "kata21"}  # pemicu 10,5
+    items = grafis.schedule({"rows": rows}, tr, beats, anchors, 25, True, lambda m: None)
+    st = {x["row"]: x for x in items}
+    ok = (abs(st["S1"]["dur"] - 3.0) < 1e-6 and "durasi 9" in st["S1"]["note"]
+          and st["S3"]["status"] == "digeser" and abs(st["S3"]["start"] - 3.0) < 1e-6
+          and st["S4"]["status"] == "dibatalkan" and "kepadatan" in st["S4"]["note"]
+          and st["S5"]["status"] == "kata pemicu tidak ketemu" and abs(st["S5"]["start"] - 7.0) < 1e-6
+          and st["S6"]["status"] == "dibatalkan" and st["S7"]["status"] == "ok"
+          and abs(st["S7"]["trigger_at"] - 10.5) < 1e-6 and 0 < (10.5 - st["S7"]["start"]) * 25 <= 3)
+    # geseran yang membuat grafis keluar dari barisnya -> dibatalkan
+    rows2 = [{"id": f"S{i + 1}"} for i in range(7)]
+    rows2[0]["graphic"] = {"type": "pop_text", "data": {"text": "a"}, "duration_sec": 3}       # 0-3
+    rows2[2]["graphic"] = {"type": "pop_text", "data": {"text": "x"}, "trigger_word": "kata11"}  # 5,44-7,44
+    rows2[4]["graphic"] = {"type": "pop_text", "data": {"text": "y"}}                          # S5 7,0-8,0: geser
+    items2 = grafis.schedule({"rows": rows2}, tr, beats, anchors, 25, True, lambda m: None)   # ke 7,44 > baris
+    st2 = {x["row"]: x for x in items2}
+    ok = ok and st2["S5"]["status"] == "dibatalkan" and "tabrakan" in st2["S5"]["note"]
+    if not ok:
+        print("  jadwal (data buatan):", json.dumps([{k: x.get(k) for k in ("row", "status", "start", "dur", "note")}
+                                                     for x in items + items2], ensure_ascii=False))
+    return ok
+
+
 def graphic_schema_check(fix):
     from autocut_lib import grafis
     ok = True
@@ -253,16 +324,19 @@ def graphic_schema_check(fix):
         xmls = [x for x in os.listdir(out) if x.lower().endswith(".xml")]
         names = [m.findtext("name") for m in ET.parse(os.path.join(out, xmls[0])).getroot().iter("marker")]
         if on:
-            return got == GRAPHIC_EXPECT and any(n.startswith("[box] KADANG") for n in names), got
+            plan_ok = schedule_check_plan(json.load(open(os.path.join(out, "graphics_plan.json"), encoding="utf-8")),
+                                          beats)
+            return got == GRAPHIC_EXPECT and any(n.startswith("[box] KADANG") for n in names) and plan_ok, got
         return not got and not any(n.startswith("[") for n in names), got
 
+    ok = schedule_unit_check() and ok
     on_ok, got = check(True)
     off_ok, _ = check(False)
     if not on_ok:
         print(f"  grafis menyala: dapat {got}")
     ok = ok and on_ok and off_ok
-    print(f"  skema graphic: {'OK' if ok else 'GAGAL'} (validasi, konversi onscreen_text, beats & marker, "
-          f"mati = seperti dulu: {'OK' if off_ok else 'GAGAL'})")
+    print(f"  skema & jadwal graphic: {'OK' if ok else 'GAGAL'} (validasi, konversi onscreen_text, beats & marker, "
+          f"jadwal; mati = seperti dulu: {'OK' if off_ok else 'GAGAL'})")
     return ok
 
 

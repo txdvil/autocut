@@ -158,3 +158,131 @@ def apply_to_storyboard(cfg, sb, warn=print):
         if g:
             r["graphic"] = g
     return errs
+
+
+# ------------------------------------------------------------------ langkah 3: waktu muncul + aturan gaya
+# SPEC-grafis bagian 2 (dipaksakan kode, bukan AI)
+RULES = {
+    "short": {"default": 2.0, "min": 1.5, "max": 3.0, "per_beats": 2, "position": "top"},
+    "long": {"default": 4.0, "min": 3.0, "max": 5.0, "per_beats": 3, "position": "center"},
+}
+PERSISTENT = ("chapter", "battery_hud")     # video panjang: boleh menetap bersamaan dengan grafis lain
+LEAD_FRAMES = 2                               # muncul 2 frame sebelum kata pemicu
+
+
+def _find_trigger(toks, owner, words, trigger, t0, t1):
+    from .storyboard import MATCH_THRESHOLD, _best_window, normalize_tokens
+    want = normalize_tokens(trigger)
+    if not want:
+        return None
+    sc, i, _ = _best_window(toks, want, t0, max(t0, t1))
+    if i is not None and sc >= MATCH_THRESHOLD:
+        return words[owner[i]]["s"]
+    return None
+
+
+def schedule(sb, transcript, beats, anchors, fps, vertical, warn=print):
+    """Hitung waktu tiap graphic dan terapkan aturan durasi, kepadatan dan tabrakan.
+    Hasil: daftar entri (termasuk yang dibatalkan, untuk laporan), urut waktu."""
+    from .storyboard import _word_tokens, beat_words
+    R = RULES["short" if vertical else "long"]
+    words, vo_dur = beat_words(transcript)
+    toks, owner = _word_tokens(words)
+    snap = lambda x: round(x * fps) / fps    # noqa: E731
+    rows = {r["id"]: r for r in sb["rows"]}
+    span = {}
+    for b in beats:
+        a, e = span.get(b["storyboard"], (b["start"], b["end"]))
+        span[b["storyboard"]] = (min(a, b["start"]), max(e, b["end"]))
+    tok_at = lambda wi: next((t for t, o in enumerate(owner) if o >= wi), len(toks))   # noqa: E731
+
+    items = []
+    for k, a in enumerate(anchors):
+        g = rows[a["id"]].get("graphic")
+        if not g:
+            continue
+        row_a, row_b = span.get(a["id"], (a["start"], a["start"]))
+        it = {"row": a["id"], "type": g["type"], "status": "ok", "note": "", "trigger_word": g.get("trigger_word", ""),
+              "trigger_at": None, "position": g.get("position") or R["position"], "converted": bool(g.get("converted")),
+              "row_start": round(row_a, 3), "row_end": round(row_b, 3)}
+        for key in ("data", "data_ref"):
+            if key in g:
+                it[key] = g[key]
+        start = a["start"]
+        if it["trigger_word"]:
+            t1 = tok_at(anchors[k + 1]["word_index"]) if k + 1 < len(anchors) else len(toks)
+            at = _find_trigger(toks, owner, words, it["trigger_word"], tok_at(a["word_index"]), t1)
+            if at is None:
+                it["status"] = "kata pemicu tidak ketemu"
+                it["note"] = "muncul di awal vo_anchor"
+                warn(f"Grafis {a['id']}: kata pemicu \"{it['trigger_word']}\" tidak ditemukan di baris ini -> "
+                     "muncul di awal vo_anchor")
+            else:
+                it["trigger_at"] = round(at, 3)
+                start = max(0.0, at - LEAD_FRAMES / fps)
+        persistent = (not vertical) and g["type"] in PERSISTENT
+        if persistent:
+            dur = None                       # sampai chapter berikutnya / akhir VO (diisi di bawah)
+        else:
+            dur = float(g.get("duration_sec") or R["default"])
+            if not R["min"] <= dur <= R["max"]:
+                c = min(R["max"], max(R["min"], dur))
+                it["note"] = (it["note"] + "; " if it["note"] else "") + f"durasi {dur:g} -> {c:g} dtk (aturan)"
+                dur = c
+        it["start"], it["dur"], it["persistent"] = snap(start), dur, persistent
+        items.append(it)
+    items.sort(key=lambda x: x["start"])
+
+    # menetap (video panjang): chapter sampai chapter berikutnya, battery_hud sampai akhir barisnya
+    chap = [x for x in items if x["persistent"] and x["type"] == "chapter"]
+    for x in items:
+        if x["persistent"]:
+            nxt = [c["start"] for c in chap if c["start"] > x["start"]]
+            x["dur"] = ((nxt[0] if nxt else vo_dur) if x["type"] == "chapter" else x["row_end"]) - x["start"]
+
+    def beat_index(t):
+        for i, b in enumerate(beats):
+            if b["start"] - 1e-6 <= t < b["end"]:
+                return i
+        return len(beats) - 1
+
+    # kepadatan + tabrakan. Prioritas: graphic yang ditulis di storyboard dulu, baru hasil konversi
+    # onscreen_text; di dalam prioritas yang sama, yang lebih awal menang.
+    kept = []                                    # (indeks_beat, start, end)
+    for x in sorted((x for x in items if not x["persistent"]), key=lambda x: (x["converted"], x["start"])):
+        bi = beat_index(x["start"])
+        if any(abs(bi - kb) < R["per_beats"] for kb, _, _ in kept):
+            x["status"] = "dibatalkan"
+            x["note"] = f"kepadatan: maks 1 grafis per {R['per_beats']} beat"
+            warn(f"Grafis {x['row']} ({x['type']}) dibatalkan: terlalu rapat dengan grafis lain "
+                 f"(maks 1 per {R['per_beats']} beat)")
+            continue
+        start, dur = x["start"], x["dur"]
+        for _ in range(len(kept) + 1):           # geser ke akhir grafis yang bertabrakan
+            hit = [ke for _, ks, ke in kept if ks < start + dur - 1e-6 and start < ke - 1e-6]
+            if not hit:
+                break
+            start = snap(max(hit))
+        if start != x["start"]:
+            if start + R["min"] > x["row_end"] + 1e-6 or any(ks < start + dur - 1e-6 and start < ke - 1e-6
+                                                              for _, ks, ke in kept):
+                x["status"] = "dibatalkan"
+                x["note"] = "tabrakan: kalau digeser, keluar dari barisnya"
+                warn(f"Grafis {x['row']} ({x['type']}) dibatalkan: bertabrakan dengan grafis lain")
+                continue
+            x["note"] = (x["note"] + "; " if x["note"] else "") + f"digeser {start - x['start']:.2f} dtk"
+            x["status"] = "digeser" if x["status"] == "ok" else x["status"]
+            x["start"] = start
+        kept.append((beat_index(x["start"]), x["start"], min(x["start"] + dur, vo_dur)))
+
+    for x in items:
+        if x["status"] == "dibatalkan":
+            continue
+        sf = int(round(x["start"] * fps))
+        nf = int(x["dur"] * fps + 0.5)
+        ef = min(sf + nf, int(vo_dur * fps + 1e-6))
+        if ef < sf + nf:
+            x["note"] = (x["note"] + "; " if x["note"] else "") + "dipendekkan (VO habis)"
+        x["start_frame"], x["end_frame"] = sf, ef
+        x["start"], x["end"], x["dur"] = round(sf / fps, 3), round(ef / fps, 3), round((ef - sf) / fps, 3)
+    return items

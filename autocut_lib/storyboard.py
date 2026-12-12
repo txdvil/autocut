@@ -232,11 +232,17 @@ def match_anchors(sb, words):
 
 
 # ------------------------------------------------------------------ beat per storyboard
-def build_storyboard_beats(cfg, transcript, sb):
+def beat_words(transcript):
+    """Kata transkrip yang dipakai storyboard (pecahan angka digabung, dipotong di akhir VO) + durasi VO."""
     dur = transcript["duration"] or transcript["words"][-1]["e"]
     words = merge_number_tokens([w for w in transcript["words"] if w["s"] < dur - 0.05])
     for w in words:
         w["e"] = min(w["e"], dur)
+    return words, dur
+
+
+def build_storyboard_beats(cfg, transcript, sb):
+    words, dur = beat_words(transcript)
     anchors = match_anchors(sb, words)
     smin, smax, hook = sb["shot_min"], sb["shot_max"], sb["hook_sec"]
     log("    Anchor storyboard:")

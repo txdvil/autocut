@@ -117,6 +117,9 @@ def main():
         else:
             shots, clipmap = plan(cfg, beats, index)
 
+    if sb and cfg["graphics"].get("enabled"):
+        _schedule_graphics(cfg, sb, tr, beats, _anchors, clipmap)
+
     log("\n[5/5] Menulis XML untuk Premiere")
     xml_path = export(cfg, shots, clipmap, tr, beats, _extra if sb else None)
     lines, total = providers.USAGE.report(cfg["prices"])
@@ -126,6 +129,24 @@ def main():
     log(f"  XML     : {xml_path}")
     log(f"  Laporan : {rep}")
     log("  Di Premiere: File > Import > pilih file XML di atas.")
+
+
+def _schedule_graphics(cfg, sb, tr, beats, anchors, clipmap):
+    """Langkah 3 SPEC-grafis: waktu muncul dari trigger_word + aturan gaya. Hasil: graphics_plan.json."""
+    from autocut_lib.config import out_path
+    from autocut_lib.export_xml import resolve_format
+    from autocut_lib.grafis import schedule
+    from autocut_lib.util import warn, write_json
+    w, h, fps = resolve_format(cfg, list(clipmap.values()))
+    log("\n[+] Jadwal grafis")
+    items = schedule(sb, tr, beats, anchors, fps, h > w, warn)
+    write_json(out_path(cfg, "graphics_plan.json"), items)
+    for x in items:
+        when = "" if x["status"] == "dibatalkan" else f"{x['start']:6.2f}-{x['end']:6.2f} dtk"
+        log(f"    {x['row']:4s} {x['type']:12s} {when:18s} {x['status']}" + (f" ({x['note']})" if x["note"] else ""))
+    kept = sum(1 for x in items if x["status"] != "dibatalkan")
+    log(f"    {kept} dari {len(items)} grafis dijadwalkan (render menyusul)")
+    return items
 
 
 def _apply_tempo(cfg, index):

@@ -43,7 +43,7 @@ AI memilih momen klip per beat (`plan.json`) → XML + `laporan.html`.
 | `storyboard.py` | Mode Shorts: validasi storyboard.json, pengurai angka Indonesia, cocokkan anchor, beat per baris |
 | `shorts_planner.py` | pemilih klip mode Shorts (terpisah agar mode panjang tak tersentuh), **pembagian klip global** |
 | `padanan.py` | padanan kata Shorts (notifikasi ≈ panggilan masuk ≈ pesan masuk, lagu ≈ musik, …) + grup tambahan `padanan:` di config; dipakai di prompt & skor kata kunci `shorts_planner.py` |
-| `grafis.py` | skema `graphic` storyboard (SPEC-grafis bagian 1 & 3): `TYPES` per fase, `validate`, `from_onscreen_text` (angka → `big_number`, lain → `pop_text`), `marker_text`, `apply_to_storyboard` (hanya kalau `graphics.enabled`) |
+| `grafis.py` | skema `graphic` storyboard (SPEC-grafis bagian 1 & 3): `TYPES` per fase, `validate`, `from_onscreen_text` (angka → `big_number`, lain → `pop_text`), `marker_text`, `apply_to_storyboard` (hanya kalau `graphics.enabled`), `schedule` (waktu + aturan bagian 2 → `graphics_plan.json`) |
 | `subject.py` | posisi subjek 0–1 untuk shot terpilih (vision, cache `subjects.json`) |
 | `tests/regresi.py` | tes regresi (lihat di bawah) |
 
@@ -67,7 +67,8 @@ v0.9.1 rumus crop · **v0.9.2** pembagian klip global Shorts + Base URL (Classai
 **v0.9.3** efek zoom in/out pelan acak · **v0.9.4** jalan tanpa jendela hitam (AutoCut.vbs, tombol Keluar, auto-mati
 ±15 menit tanpa tab, versi lama ditutup otomatis saat versi baru dibuka) · **v0.9.5** padanan kata di prompt &
 skor kata kunci Shorts (langkah 1 SPEC-grafis) · **v0.9.6** config `graphics` + skema `graphic` + konversi
-`onscreen_text` (langkah 2; belum ada render).
+`onscreen_text` (langkah 2; belum ada render) · **v0.9.7** jadwal grafis: waktu dari `trigger_word` + aturan durasi,
+kepadatan, tabrakan → `graphics_plan.json` (langkah 3).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -106,8 +107,14 @@ skor kata kunci Shorts (langkah 1 SPEC-grafis) · **v0.9.6** config `graphics` +
   Langkah 2 selesai (v0.9.6): config `graphics: {enabled, track, font_display, font_text, accent, ai_suggest}`
   (nama ikut spesifikasi), `graphic` divalidasi (error skema → berhenti), baris tanpa `graphic` dikonversi dari
   `onscreen_text`; `graphic` disimpan di beat pertama barisnya (beats.json) dan marker jadi `[tipe] teks`.
-  Grafis mati → `graphic` diabaikan + warn, hasil identik. Berikutnya langkah 3: waktu dari `trigger_word` +
-  aturan bagian 2.
+  Grafis mati → `graphic` diabaikan + warn, hasil identik.
+  Langkah 3 selesai (v0.9.7): `trigger_word` dicari di token baris itu saja (normalisasi = anchor), mulai = kata
+  pemicu − 2 frame, tidak ketemu → awal vo_anchor + warn. Aturan: Shorts (sequence vertikal) 2 dtk [1,5–3], maks 1
+  grafis per 2 beat; panjang 4 dtk [3–5], 1 per 3 beat, `chapter`/`battery_hud` menetap. **Keputusan sendiri
+  (spesifikasi tidak mengatur): graphic eksplisit menang atas hasil konversi `onscreen_text`, lalu yang lebih awal.**
+  Tabrakan → geser ke akhir grafis lain; kalau mulai + durasi minimum melewati akhir baris → dibatalkan. Semua
+  frame-aligned (`start_frame`/`end_frame`). Hasil di `graphics_plan.json` (juga yang dibatalkan + alasannya).
+  Fixture itel: 4 dari 7 grafis lolos (kepadatan). Berikutnya langkah 4: render fase 1 + XML.
   - Prototipe render (Chrome headless → ProRes 4444, sudah terbukti alpha transparan di Premiere) ada di branch
     lokal `wip/grafik-tahap-a` (belum di-push); dipakai ulang sebagai mesin render di langkah 4.
   - Usulan ke user (menunggu keputusan): Chrome headless menggantikan cairo (pycairo belum terpasang, pip diblokir);
