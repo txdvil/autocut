@@ -332,7 +332,11 @@ def export(cfg, shots, clipmap, transcript, beats, extra=None):
                 continue
             seen.add(b["storyboard"])
             mk = _sub(sq, "marker")
-            _sub(mk, "name", b.get("onscreen_text") or b["storyboard"])
+            if b.get("graphic"):    # grafis menyala: marker tetap ditulis sebagai cadangan
+                from .grafis import marker_text
+                _sub(mk, "name", marker_text(b["graphic"], b.get("onscreen_text") or b["storyboard"]))
+            else:
+                _sub(mk, "name", b.get("onscreen_text") or b["storyboard"])
             _sub(mk, "comment", f"{b['storyboard']}: {b['shot']}")
             _sub(mk, "in", B.f(b["start"]))
             _sub(mk, "out", -1)

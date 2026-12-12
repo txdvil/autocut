@@ -41,6 +41,16 @@ DEFAULTS = {
         "min_sec": 1.0,      # potongan lebih pendek dari ini tidak diberi zoom
         "seed": "",          # kosong = acak tetap per nama sequence; isi angka lain untuk acakan lain
     },
+    # grafis motion graphic (docs/autocut-spec/SPEC-grafis-autocut.md). Default mati: tanpa ini XML & laporan
+    # identik dengan v0.9.4 dan onscreen_text storyboard tetap menjadi marker.
+    "graphics": {
+        "enabled": False,
+        "track": 2,              # track video untuk grafis (1 = B-roll)
+        "font_display": "Anton",
+        "font_text": "Inter",
+        "accent": "#FF8A3D",
+        "ai_suggest": False,     # usulan grafis oleh AI (spesifikasi bagian 5)
+    },
     "transcribe": {
         "engine": "local",          # local | openai | json
         "model": "medium",

@@ -13,6 +13,8 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
   2. mode Shorts (storyboard itel A300+) -> idem; beda hanya boleh untuk perbaikan yang disengaja
   3. uji asap efek zoom (kode sekarang saja): XML valid dan ada keyframe Scale
   4. cek padanan kata Shorts (notifikasi ~ panggilan masuk) dan daftar padanan ada di prompt
+  5. skema graphic (kode sekarang saja): validasi, konversi onscreen_text, graphic di beats.json & marker,
+     dan storyboard ber-graphic dengan graphics mati tetap seperti dulu
 Keluar dengan kode 0 kalau semua sama.
 """
 import argparse
@@ -97,7 +99,7 @@ def make_fixtures():
     return base
 
 
-def write_config(path, fix, footage, mode, out, zoom=False):
+def write_config(path, fix, footage, mode, out, zoom=False, graphics=False):
     p = lambda x: x.replace("\\", "/")  # noqa: E731
     cfg = {
         "project": {"vo": p(os.path.join(fix, f"vo_{mode}.mp3")), "script": "", "footage_dirs": [p(footage)],
@@ -107,11 +109,13 @@ def write_config(path, fix, footage, mode, out, zoom=False):
     }
     if zoom:
         cfg["zoom"] = {"enabled": True, "ratio": 0.5}
+    if graphics:
+        cfg["graphics"] = {"enabled": True}
     with open(path, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=1)   # JSON = YAML yang sah
 
 
-def run(code_dir, mode, run_dir, fix, zoom=False):
+def run(code_dir, mode, run_dir, fix, zoom=False, graphics=False, storyboard=STORYBOARD):
     """Jalankan autocut.py dari code_dir. Footage disalin per run supaya cache index tidak terbagi."""
     shutil.rmtree(run_dir, ignore_errors=True)
     footage = os.path.join(run_dir, "footage")
@@ -119,10 +123,10 @@ def run(code_dir, mode, run_dir, fix, zoom=False):
     out = os.path.join(run_dir, "out")
     os.makedirs(out)
     cfg = os.path.join(run_dir, "config.yaml")
-    write_config(cfg, fix, footage, mode, out, zoom)
+    write_config(cfg, fix, footage, mode, out, zoom, graphics)
     cmd = [sys.executable, os.path.join(code_dir, "autocut.py"), "-c", cfg]
     if mode == "short":
-        cmd += ["--storyboard", STORYBOARD]
+        cmd += ["--storyboard", storyboard]
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
     r = subprocess.run(cmd, cwd=run_dir, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     with open(os.path.join(run_dir, "log.txt"), "w", encoding="utf-8") as f:
@@ -206,6 +210,62 @@ def padanan_check():
     return ok
 
 
+GRAPHIC_ROWS = {   # graphic eksplisit; baris lain dikonversi dari onscreen_text
+    "S2": {"type": "big_number", "trigger_word": "dua koma nol satu", "data": {"value": "2,01", "unit": "inci"}},
+    "S6": {"type": "box", "duration_sec": 2.5, "data": {"text": "KADANG TIDAK RESPONSIF"}, "position": "top"},
+}
+GRAPHIC_EXPECT = {"S1": "big_number", "S2": "big_number", "S3": "pop_text", "S4": "pop_text",
+                  "S5": "pop_text", "S6": "box", "S7": "pop_text"}
+
+
+def graphic_schema_check(fix):
+    from autocut_lib import grafis
+    ok = True
+    bad = [({"type": "angka"}, "tidak dikenal"), ({"type": "from_to", "data": {"from": "1"}}, "belum punya to"),
+           ({"type": "counter", "data": {"value": "x"}}, "harus angka"),
+           ({"type": "box", "data": {"text": "a"}, "position": "kiri"}, "position"),
+           ({"type": "bar_chart", "data_ref": "tests.json"}, "data_ref")]
+    for g, msg in bad:
+        _, errs = grafis.validate("SX", g)
+        if not any(msg in e for e in errs):
+            print(f"  validasi {g} -> {errs} (harusnya ada '{msg}')")
+            ok = False
+    good, errs = grafis.validate("SX", {"type": "from_to", "trigger_word": "dua puluh enam", "duration_sec": 2.5,
+                                        "data": {"from": "61%/jam", "to": "26%/jam"}})
+    ok = ok and not errs and good["duration_sec"] == 2.5
+    conv = grafis.from_onscreen_text("2,01 INCI")
+    ok = ok and conv["type"] == "big_number" and conv["data"]["value"] == "2,01" and conv["data"]["unit"] == "INCI"
+    ok = ok and grafis.from_onscreen_text("BERGUNA atau GIMMICK?")["type"] == "pop_text"
+
+    sb = json.load(open(STORYBOARD, encoding="utf-8"))
+    for r in sb["storyboard"]:
+        if r["id"] in GRAPHIC_ROWS:
+            r["graphic"] = GRAPHIC_ROWS[r["id"]]
+    rd = os.path.join(WORK, "graphic_schema")
+    os.makedirs(rd, exist_ok=True)
+    sbp = os.path.join(rd, "storyboard-graphic.json")
+    json.dump(sb, open(sbp, "w", encoding="utf-8"), ensure_ascii=False)
+
+    def check(on):
+        out = run(ROOT, "short", os.path.join(rd, "on" if on else "off"), fix, graphics=on, storyboard=sbp)
+        beats = json.load(open(os.path.join(out, "beats.json"), encoding="utf-8"))
+        got = {b["storyboard"]: b["graphic"]["type"] for b in beats if b.get("graphic")}
+        xmls = [x for x in os.listdir(out) if x.lower().endswith(".xml")]
+        names = [m.findtext("name") for m in ET.parse(os.path.join(out, xmls[0])).getroot().iter("marker")]
+        if on:
+            return got == GRAPHIC_EXPECT and any(n.startswith("[box] KADANG") for n in names), got
+        return not got and not any(n.startswith("[") for n in names), got
+
+    on_ok, got = check(True)
+    off_ok, _ = check(False)
+    if not on_ok:
+        print(f"  grafis menyala: dapat {got}")
+    ok = ok and on_ok and off_ok
+    print(f"  skema graphic: {'OK' if ok else 'GAGAL'} (validasi, konversi onscreen_text, beats & marker, "
+          f"mati = seperti dulu: {'OK' if off_ok else 'GAGAL'})")
+    return ok
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--ref", default="HEAD", help="git ref (default HEAD) atau folder kode pembanding")
@@ -241,6 +301,9 @@ def main():
         zoom_ok = all(zoom_smoke(fix, m) for m in ([a.only] if a.only else ["long", "short"]))
         print("\n== Cek padanan kata Shorts")
         zoom_ok = padanan_check() and zoom_ok
+        if a.only in (None, "short"):
+            print("\n== Skema graphic (kode sekarang)")
+            zoom_ok = graphic_schema_check(fix) and zoom_ok
     finally:
         cleanup_ref(tmp)
         if not a.keep:

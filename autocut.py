@@ -74,8 +74,18 @@ def main():
     if sb_path:
         from autocut_lib.storyboard import apply_shorts_settings, load_storyboard
         sb = load_storyboard(sb_path)
+        from autocut_lib.grafis import apply_to_storyboard
+        from autocut_lib.util import warn
+        g_errs = apply_to_storyboard(cfg, sb, warn)
+        if g_errs:
+            raise SystemExit("[X] graphic di storyboard bermasalah:\n    - " + "\n    - ".join(g_errs))
         apply_shorts_settings(cfg, sb)
         log(f"MODE SHORTS - storyboard: {os.path.basename(sb_path)} ({len(sb['rows'])} baris)")
+        if cfg["graphics"].get("enabled"):
+            for r in sb["rows"]:
+                if r.get("graphic"):
+                    g = r["graphic"]
+                    log(f"    Grafis {r['id']}: {g['type']}" + (" (dari onscreen_text)" if g.get("converted") else ""))
 
     log("\n[1/5] Indeks footage")
     with Timer("index"):

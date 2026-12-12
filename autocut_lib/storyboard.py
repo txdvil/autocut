@@ -49,6 +49,7 @@ def load_storyboard(path):
     hook = float(rules.get("hook_sec") or sc[0])
     ids = set()
     clean = []
+    graphic_src = {}    # field "graphic" per baris; baru dipakai kalau graphics.enabled (lihat grafis.py)
     for i, r in enumerate(rows):
         rid = str(r.get("id") or f"S{i + 1}")
         if rid in ids:
@@ -62,10 +63,13 @@ def load_storyboard(path):
             errs.append(f"{rid}: kolom shot belum diisi")
         clean.append({"id": rid, "vo_anchor": anchor, "shot": shot, "must_have": bool(r.get("must_have", False)),
                       "onscreen_text": str(r.get("onscreen_text") or "").strip()})
+        if r.get("graphic") not in (None, "", {}):
+            graphic_src[rid] = r["graphic"]
     if errs:
         raise StoryboardError("[X] storyboard.json bermasalah:\n    - " + "\n    - ".join(errs))
     return {"format": sb.get("format", "short_vertical"), "width": w, "height": h,
-            "shot_min": float(sc[0]), "shot_max": float(sc[1]), "hook_sec": hook, "rows": clean, "path": path}
+            "shot_min": float(sc[0]), "shot_max": float(sc[1]), "hook_sec": hook, "rows": clean, "path": path,
+            "graphic_src": graphic_src}
 
 
 # ------------------------------------------------------------------ angka Bahasa Indonesia
@@ -291,13 +295,18 @@ def build_storyboard_beats(cfg, transcript, sb):
                               "row": r, "part": f"{q + 1}/{n}" if n > 1 else ""})
 
     result = []
+    first = set()
     for i, bt in enumerate(beats):
         r = bt["row"]
         spoken = " ".join(w["w"] for w in words[bt["a"]:bt["b"] + 1]) if bt["b"] >= bt["a"] else ""
+        g = {}
+        if r.get("graphic") and r["id"] not in first:      # graphic hanya di beat pertama barisnya
+            g = {"graphic": r["graphic"]}
+        first.add(r["id"])
         result.append({"id": f"B{i + 1}", "start": round(bt["start"], 3), "end": round(bt["end"], 3),
                        "dur": round(bt["end"] - bt["start"], 3), "text": spoken, "sentence": spoken,
                        "part": bt.get("part", ""), "storyboard": r["id"], "shot": r["shot"],
-                       "must_have": r["must_have"], "onscreen_text": r["onscreen_text"], "hook": i == 0})
+                       "must_have": r["must_have"], "onscreen_text": r["onscreen_text"], "hook": i == 0, **g})
     write_json(out_path(cfg, "beats.json"), result)
     write_json(out_path(cfg, "storyboard_anchors.json"), anchors)
     log(f"    {len(result)} beat dari {len(anchors)} baris storyboard (shot {smin:g}-{smax:g} dtk, hook {hook:g} dtk)")
