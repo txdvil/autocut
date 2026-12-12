@@ -12,6 +12,7 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
   1. mode panjang  -> transcript.json, beats.json, plan.json, XML (tanpa <uuid>) harus IDENTIK
   2. mode Shorts (storyboard itel A300+) -> idem; beda hanya boleh untuk perbaikan yang disengaja
   3. uji asap efek zoom (kode sekarang saja): XML valid dan ada keyframe Scale
+  4. cek padanan kata Shorts (notifikasi ~ panggilan masuk) dan daftar padanan ada di prompt
 Keluar dengan kode 0 kalau semua sama.
 """
 import argparse
@@ -189,6 +190,22 @@ def zoom_smoke(fix, mode):
     return ok
 
 
+def padanan_check():
+    from autocut_lib import padanan, shorts_planner
+    try:
+        padanan._selftest()
+        row = "Notifikasi masuk dan tampil di layar belakang, HP dalam posisi tertelungkup"
+        clip = "panggilan masuk, ikon telepon hijau menyala di layar belakang"
+        assert padanan.tags(row) & padanan.tags(clip), "notifikasi tidak sepadan dengan panggilan masuk"
+        assert "{padanan}" in shorts_planner.PROMPT
+        ok = True
+    except AssertionError as e:
+        print(f"  {e}")
+        ok = False
+    print(f"  padanan    : {'OK' if ok else 'GAGAL'}")
+    return ok
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--ref", default="HEAD", help="git ref (default HEAD) atau folder kode pembanding")
@@ -222,6 +239,8 @@ def main():
                     print("        " + line)
         print("\n== Uji asap efek zoom (kode sekarang)")
         zoom_ok = all(zoom_smoke(fix, m) for m in ([a.only] if a.only else ["long", "short"]))
+        print("\n== Cek padanan kata Shorts")
+        zoom_ok = padanan_check() and zoom_ok
     finally:
         cleanup_ref(tmp)
         if not a.keep:

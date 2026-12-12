@@ -75,6 +75,9 @@ DEFAULTS = {
         "library_dir": "",
         "cookies_browser": "",    # isi "firefox"/"edge"/"chrome" kalau YouTube minta login ("not a bot")
     },
+    # Mode Shorts: grup kata tambahan yang dianggap sepadan (selain bawaan di padanan.py), mis.
+    # padanan: [[kunci layar, lock screen, layar terkunci]]
+    "padanan": [],
     "defaults": {"footage_dirs": []},   # folder footage yang selalu ikut di proyek baru (📌)
     "active_project": "",
     "api_keys": {

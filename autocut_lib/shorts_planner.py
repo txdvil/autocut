@@ -8,7 +8,7 @@ import re
 
 import numpy as np
 
-from . import providers
+from . import padanan, providers
 from .config import out_path
 from .planner import ORIENT_NAME, _build_catalog, _keywords, _matches
 from .signals import best_window, window_mean
@@ -42,6 +42,11 @@ ATURAN (wajib):
    tulis di "clip_rows" baris storyboard yang PALING cocok dengan isi klip itu (bukan baris yang pertama kali
    muncul). Contoh: klip lagu diputar + cover album paling cocok untuk baris musik, walaupun layarnya juga
    menyala dan bisa dipakai untuk hook. Tetap cantumkan klip itu sebagai kandidat di baris lain kalau cocok.
+9. PADANAN: kata-kata berikut dianggap SEPADAN saat mencocokkan shot dengan momen. Momen yang memakai
+   padanannya tetap dihitung cocok (bukan "pengganti"), selama kejadiannya sama:
+{padanan}
+   Contoh: shot "notifikasi masuk tampil di layar belakang" COCOK dengan momen "panggilan masuk, ikon telepon
+   hijau di layar belakang" atau "pesan WhatsApp muncul di layar belakang".
 Beri maksimal 3 kandidat per beat (urut terbaik), sebisa mungkin dari klip BERBEDA (supaya masih ada pilihan
 kalau klip terbaik ternyata lebih cocok untuk baris lain), dan "reason" singkat (1 kalimat) kenapa cocok.
 
@@ -121,8 +126,9 @@ def plan_shorts(cfg, beats, index, sb):
                 "must_have": b["must_have"], "text": b["text"], **({"hook": True} if b.get("hook") else {})}
                for b in beats]
     prov = providers.make(cfg["ai"]["planner"], cfg["api_keys"])
+    extra = cfg.get("padanan") or []
     prompt = PROMPT.format(w=w, h=h, hook=sb["hook_sec"], beats=json.dumps(payload, ensure_ascii=False),
-                           catalog=catalog,
+                           catalog=catalog, padanan=padanan.prompt_lines(extra),
                            topic=f"Topik: {cfg['project'].get('topic')}" if cfg["project"].get("topic") else "")
     try:
         data = extract_json(prov.chat(SYSTEM, prompt, max_tokens=120 * len(beats) + 20 * len(clipmap) + 600))
@@ -253,11 +259,13 @@ def plan_shorts(cfg, beats, index, sb):
             for k, mid in enumerate(ai.get(beats[i]["id"], {}).get("candidates", [])):
                 cid = moments[mid]["clip"]
                 ai_fit[(r, cid)] = max(ai_fit.get((r, cid), 0.0), 1.0 - 0.2 * k)
-    row_kw = {r: _keywords(row_info[r]["shot"] + " " + row_info[r]["onscreen_text"]) for r in row_beats}
+    # kata kunci + tanda padanan (~notif, ~musik, ...) supaya "notifikasi" cocok dengan "panggilan masuk"
+    row_kw = {r: _keywords(row_info[r]["shot"] + " " + row_info[r]["onscreen_text"])
+              | padanan.tags(row_info[r]["shot"] + " " + row_info[r]["onscreen_text"], extra) for r in row_beats}
     clip_kw = {}
     for m in moments.values():
         if m["u"] >= 0.25:
-            clip_kw.setdefault(m["clip"], []).append(_keywords(m["desc"]))
+            clip_kw.setdefault(m["clip"], []).append(_keywords(m["desc"]) | padanan.tags(m["desc"], extra))
 
     def kw_sim(r, cid):
         want = row_kw[r]
@@ -349,10 +357,13 @@ def plan_shorts(cfg, beats, index, sb):
         from_ai = set(pool)
         if not b["must_have"] and not pool:
             # baris opsional: boleh cadangan berdasarkan kata kunci shot (tetap tanpa pakai ulang)
-            want = _keywords(b["shot"]) | _keywords(b["text"])
+            want = _keywords(b["shot"]) | _keywords(b["text"]) | padanan.tags(b["shot"] + " " + b["text"], extra)
+
+            def mkw(mid):
+                return _keywords(moments[mid]["desc"]) | padanan.tags(moments[mid]["desc"], extra)
             ranked = sorted((mid for mid in moments if moments[mid]["u"] >= 0.25),
-                            key=lambda mid: -len(want & _keywords(moments[mid]["desc"])))
-            pool = [mid for mid in ranked if len(want & _keywords(moments[mid]["desc"])) >= 2][:8]
+                            key=lambda mid: -len(want & mkw(mid)))
+            pool = [mid for mid in ranked if len(want & mkw(mid)) >= 2][:8]
         if i in first_of_row:
             p = primary.get(b["storyboard"])
             if p:   # klip utama hasil pembagian global dicoba paling dulu
