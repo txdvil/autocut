@@ -102,6 +102,8 @@ v0.9.1 rumus crop · **v0.9.2** pembagian klip global Shorts + Base URL (Classai
   telepon hijau di layar belakang tidak dipilih untuk S3).
 - Teks layar otomatis: render video transparan (ProRes 4444/PNG alpha) di track atas + ekspor SRT; usulan field
   `text_style`: "pop" (oranye #FF8A3D, outline gelap, font Anton, membesar 0,2 dtk) | "counter" | "box".
+  **Diperluas jadi fitur grafis: lihat `docs/autocut-spec/SPEC-grafis-autocut.md`** (field `graphic`, tipe grafis,
+  aturan gaya, urutan kerja di bagian 10, gambar referensi di `docs/autocut-spec/refs/`).
 - Daftar "klip jangan dipakai".
 - **Tahap 2 = panel UXP di Premiere** (API Premiere 27: clone sequence/track item, insert MOGRT, set teks MOGRT,
   transisi, keyframe) untuk lower third, light leak, watermark dari sequence template user. Pola project user:
