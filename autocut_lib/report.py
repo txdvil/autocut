@@ -95,7 +95,47 @@ def _shorts_body(cfg, shots, extra, beats, base):
     return top, f"<table>{head}{''.join(rows)}</table>"
 
 
-def write_report(cfg, shots, usage_lines, total_cost, xml_path, extra=None, beats=None):
+STATUS_CLS = {"ok": "AI", "digeser": "lanjut", "dibatalkan": "cadangan", "kata pemicu tidak ketemu": "cadangan"}
+
+
+def _graphics_body(items, base):
+    """Bagian "Grafis" (SPEC-grafis bagian 8): tabel jadwal + pratinjau PNG frame ke-6."""
+    e = html.escape
+    if not items:
+        return "<h2 class=gh>Grafis</h2><div class=t>Tidak ada grafis di storyboard.</div>"
+    from .grafis import marker_text
+    rows = []
+    for x in items:
+        src = _src(x.get("png"), base)
+        img = f'<img class=gp src="{src}">' if src else ""
+        when = ("—" if x["status"] == "dibatalkan" else
+                f"{_tc(x['start'])} – {_tc(x['end'])}<br><span class=t>{x['dur']:.2f} dtk · frame "
+                f"{x['start_frame']}–{x['end_frame']}</span>")
+        trig = e(x.get("trigger_word") or "")
+        if trig and x.get("trigger_at") is not None:
+            trig += f"<br><span class=t>diucapkan {_tc(x['trigger_at'])}</span>"
+        st = x["status"]
+        status = f"<span class='tag {STATUS_CLS.get(st, 'cadangan')}'>{e(st)}</span>"
+        if x.get("render_error"):
+            status += "<br><span class=gap>gagal dirender</span>"
+        notes = [n for n in (x.get("note"), x.get("render_error")) if n]
+        av = x.get("angka_vo")
+        if av:
+            notes.append(("✓ " if av == "cocok" else "⚠ ") + "angka vs VO: " + av)
+        if x.get("converted"):
+            notes.append("dari onscreen_text")
+        clip = f"<br><span class=t>{e(x['clip'])}</span>" if x.get("clip") else ""
+        rows.append(f"<tr><td>{img}</td><td><b>{e(x['row'])}</b></td><td>{e(x['type'])}{clip}<div class=ost>"
+                    f"{e(marker_text(x).split('] ', 1)[-1])}</div></td><td>{when}</td><td>{trig}</td>"
+                    f"<td>{status}<br><span class=t>{e(' · '.join(notes))}</span></td></tr>")
+    kept = sum(1 for x in items if x["status"] != "dibatalkan")
+    head = ("<tr><th>Frame ke-6</th><th>Baris</th><th>Tipe / teks</th><th>Waktu</th><th>Kata pemicu</th>"
+            "<th>Status</th></tr>")
+    return (f"<h2 class=gh>Grafis ({kept} dari {len(items)} dipakai)</h2>"
+            f"<table class=gt>{head}{''.join(rows)}</table>")
+
+
+def write_report(cfg, shots, usage_lines, total_cost, xml_path, extra=None, beats=None, graphics=None):
     base = cfg["project"]["output_dir"]
     rows = []
     for i, s in enumerate(shots, 1):
@@ -125,6 +165,8 @@ img{{width:220px;max-height:200px;object-fit:cover;border-radius:6px;display:blo
 .opt{{font-size:11px;background:#33343c;padding:1px 6px;border-radius:9px;color:#b9b9c2}}
 .must{{font-size:11px;background:#4d1f2a;padding:1px 6px;border-radius:9px;color:#ffb3c0}}
 .ost{{font-weight:800;font-size:15px;color:#fff;margin:4px 0}} td.sb{{width:24%}}
+.gh{{font-size:16px;margin:22px 0 8px}} .gt{{margin-bottom:26px}}
+img.gp{{width:150px;max-height:none;object-fit:contain;background:#55606a;border-radius:6px}}
 .gap{{color:#ff9f9f;font-weight:600}} .why{{color:#9fc3ff;font-size:12.5px}} th{{text-align:left;color:#9a9aa3;font-weight:600;padding:6px 8px}}
 </style></head><body>
 <h1>AutoCut: {html.escape(cfg['project'].get('sequence_name', ''))}</h1>
@@ -133,6 +175,8 @@ img{{width:220px;max-height:200px;object-fit:cover;border-radius:6px;display:blo
 {{BODY}}</body></html>"""
     if extra is not None and beats is not None:
         top, table = _shorts_body(cfg, shots, extra, beats, base)
+        if graphics is not None:
+            table = _graphics_body(graphics, base) + table
         doc = doc.replace("<div class=meta>", top + "<div class=meta>Mode Shorts &middot; ", 1).replace("{BODY}", table)
     else:
         doc = doc.replace("{BODY}", f"<table>{''.join(rows)}</table>")

@@ -117,14 +117,15 @@ def main():
         else:
             shots, clipmap = plan(cfg, beats, index)
 
-    gfx = None
+    gfx = gfx_all = None
     if sb and cfg["graphics"].get("enabled"):
-        gfx = _schedule_graphics(cfg, sb, tr, beats, _anchors, clipmap)
+        gfx_all, gfx = _schedule_graphics(cfg, sb, tr, beats, _anchors, clipmap)
 
     log("\n[5/5] Menulis XML untuk Premiere")
     xml_path = export(cfg, shots, clipmap, tr, beats, _extra if sb else None, graphics=gfx)
     lines, total = providers.USAGE.report(cfg["prices"])
-    rep = write_report(cfg, shots, lines, total, xml_path, _extra if sb else None, beats if sb else None)
+    rep = write_report(cfg, shots, lines, total, xml_path, _extra if sb else None, beats if sb else None,
+                       graphics=gfx_all)
     _finish(cfg)
     log("\nSELESAI!")
     log(f"  XML     : {xml_path}")
@@ -156,7 +157,7 @@ def _schedule_graphics(cfg, sb, tr, beats, anchors, clipmap):
         except MotionError as e:
             warn(f"Grafis tidak dirender: {e} -> XML tetap dibuat dengan marker teks saja")
     write_json(out_path(cfg, "graphics_plan.json"), items)
-    return done
+    return items, done
 
 
 def _apply_tempo(cfg, index):

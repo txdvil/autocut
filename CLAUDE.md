@@ -70,7 +70,8 @@ v0.9.1 rumus crop · **v0.9.2** pembagian klip global Shorts + Base URL (Classai
 skor kata kunci Shorts (langkah 1 SPEC-grafis) · **v0.9.6** config `graphics` + skema `graphic` + konversi
 `onscreen_text` (langkah 2; belum ada render) · **v0.9.7** jadwal grafis: waktu dari `trigger_word` + aturan durasi,
 kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render grafis fase 1 (big_number, counter,
-from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4).
+from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
+di laporan.html: tabel jadwal + pratinjau PNG (langkah 5).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -121,10 +122,14 @@ from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 
   prototipe branch lokal `wip/grafik-tahap-a` (kini tak dipakai lagi). from_to mulai 0,3 dtk sebelum kata pemicu
   (`to` tepat di kata pemicu). Pratinjau counter = angka akhir, from_to = frame ke-6 setelah `to`. Gagal render
   (tanpa Chrome) → warn, XML tetap dengan marker. `graphics_plan.json` punya `clip`, `file`, `png`, `angka_vo`.
-  Font Anton/Inter belum terpasang di PC user → fallback Impact/Segoe UI + warn.
-  **Belum dicek di Premiere: klip V2 grafis (alpha, posisi, durasi).** Berikutnya langkah 5: bagian "Grafis" di laporan.
+  Teks panjang pindah baris dulu sebelum dikecilkan. Font Anton & Inter **sudah terpasang** di PC user.
+  **Terverifikasi di Premiere (Shorts itel uji): klip grafis V2 transparan dan posisinya pas.**
+  Langkah 5 selesai (v0.9.9): bagian "Grafis (n dari m dipakai)" di laporan Shorts, di atas tabel beat: pratinjau
+  frame ke-6, baris, tipe/teks, waktu + frame, kata pemicu (+ saat diucapkan), status + catatan + cek angka VO.
+  Usulan AI (bagian 8 poin 3) menyusul di langkah 6. Berikutnya langkah 6: usulan grafis oleh AI (`ai_suggest`).
+  - Catatan: file uji regresi memakai VO senyap (anullsrc) + footage sintetis; sinkron suara dicek di proyek asli.
   - Usulan ke user (menunggu keputusan): mode panjang pakai `grafik.json` (spesifikasi hanya punya storyboard);
-    `shot_type` (bagian 7) di balik opsi default mati. Anton & Inter belum terpasang di PC user.
+    `shot_type` (bagian 7) di balik opsi default mati.
   - Selera user: lebih suka **typography** daripada diagram. Paket pertama: spec besar (`big_number`/`counter`),
     judul bagian (`chapter` + `title_card`), kata kunci (`pop_text`); lalu subtitle kinetik untuk Shorts
     (tipe baru, belum ada di spesifikasi).

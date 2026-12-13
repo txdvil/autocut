@@ -18,7 +18,8 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
   6. jadwal grafis (kode sekarang saja): trigger_word (meleset <= 3 frame), durasi sesuai aturan, tanpa tumpang
      tindih, kepadatan, prioritas graphic eksplisit, tabrakan digeser/dibatalkan
   7. render grafis (kode sekarang saja, butuh Chrome/Edge): nama file G01_<tipe>.mov, ProRes 4444 beralpha,
-     jumlah frame, PNG frame ke-6 di area aman Shorts, klip di V2 tanpa efek, angka grafis = angka VO
+     jumlah frame, PNG frame ke-6 di area aman Shorts, klip di V2 tanpa efek, angka grafis = angka VO,
+     bagian "Grafis" di laporan.html
 Keluar dengan kode 0 kalau semua sama.
 """
 import argparse
@@ -298,6 +299,10 @@ def render_check(out, plan, xml_path):
         errs.append(f"XML V2: {have} harusnya {want}")
     if any(c.find("filter") is not None or c.findtext("alphatype") != "straight" for c in gis):
         errs.append("klip grafis di XML punya efek / alpha bukan straight")
+    rep = open(os.path.join(out, "laporan.html"), encoding="utf-8").read()
+    want_h = f"Grafis ({len(live)} dari {len(plan)} dipakai)"
+    if want_h not in rep or rep.count("class=gp") != len([x for x in live if x.get("png")]):
+        errs.append(f"laporan: bagian '{want_h}' / pratinjau PNG tidak lengkap")
     s2 = next((x for x in plan if x["row"] == "S2"), {})
     if s2.get("angka_vo") != "cocok":
         errs.append(f"S2 angka grafis vs VO: {s2.get('angka_vo')}")
