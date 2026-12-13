@@ -90,9 +90,29 @@ def validate(rid, g):
     if tp == "bar_chart" and isinstance(data.get("bars"), list) and len(data["bars"]) > 6:
         errs.append(f"{rid}: bar_chart maksimal 6 batang")
     if tp == "highlight" and not ref:
-        bad = [k for k in ("x", "y", "r") if k in data and not _num01(data[k])]
+        bad = [k for k in ("x", "y", "r", "dim") if k in data and not _num01(data[k])]
         if bad:
             errs.append(f"{rid}: highlight {', '.join(bad)} harus 0-1 (ternormalisasi terhadap frame)")
+    if tp == "compare_labels" and not ref and data.get("items") not in (None, "", []):
+        it = data["items"]
+        if not isinstance(it, list) or not 2 <= len(it) <= 4 or any(
+                not isinstance(x, dict) or x.get("value") in (None, "") or not _num01(x.get("x")) for x in it):
+            errs.append(f"{rid}: compare_labels.items harus 2-4 objek {{value, sub, x 0-1}}")
+        elif data.get("highlight") not in (None, "") and not (isinstance(data["highlight"], int)
+                                                              and 0 <= data["highlight"] < len(it)):
+            errs.append(f"{rid}: compare_labels.highlight harus nomor item (mulai 0)")
+    if tp == "bar_chart" and not ref and isinstance(data.get("bars"), list):
+        for b in data["bars"]:
+            try:
+                float(str(b.get("value")).replace(",", ".")) if isinstance(b, dict) and b.get("name") else 1 / 0
+            except (TypeError, ValueError, ZeroDivisionError):
+                errs.append(f"{rid}: bar_chart.bars harus [{{name, value angka, highlight}}]")
+                break
+    if tp == "source_card" and not ref and data.get("marks") not in (None, []):
+        if not isinstance(data["marks"], list) or any(
+                not isinstance(m, dict) or not all(_num01(m.get(k)) for k in ("x", "y", "w", "h"))
+                for m in data["marks"]):
+            errs.append(f"{rid}: source_card.marks harus [{{x, y, w, h}}] 0-1 terhadap gambar")
     out["data"] = data
     pos = g.get("position")
     if pos not in (None, ""):
@@ -248,6 +268,14 @@ def apply_to_storyboard(cfg, sb, warn=print):
                 raw = {**{k: v for k, v in raw.items() if k != "data_ref"},
                        "data": ref_to_data(tp, val, raw.get("data"))}
             g, e = validate(r["id"], raw)
+            if g and g["type"] == "source_card" and g["data"].get("image"):
+                img = str(g["data"]["image"])
+                path = img if os.path.isabs(img) else next(
+                    (os.path.join(d, img) for d in dirs if os.path.exists(os.path.join(d, img))), None)
+                if not path or not os.path.exists(path):
+                    e = e + [f"{r['id']}: source_card.image {img} tidak ditemukan di {' atau '.join(dirs) or '-'}"]
+                else:
+                    g["data"]["image_path"] = os.path.abspath(path)
             if ref and g:
                 g["data_ref"], g["data_file"] = ref, path
             errs += e
@@ -293,6 +321,10 @@ def graphic_numbers(g):
         text = f"{d.get('value', '')} {d.get('unit', '')}"
     elif tp == "from_to":
         text = f"{d.get('from', '')} {d.get('to', '')}"
+    elif tp == "compare_labels":
+        text = " ".join(str(x.get("value", "")) for x in d.get("items") or [] if isinstance(x, dict))
+    elif tp in ("bar_chart", "source_card", "highlight", "spec_card", "chapter"):
+        return []                        # angka benchmark/kartu tidak harus diucapkan di VO
     else:
         text = f"{d.get('text', '')} {d.get('label', '')}"
     return [t for t in normalize_tokens(text) if re.search(r"\d", t)]

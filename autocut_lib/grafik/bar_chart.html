@@ -1,0 +1,46 @@
+<!-- bar_chart: panel gelap 70%, batang horizontal. Perangkat yang direview oranye, pesaing abu-abu, nilai di
+     ujung batang. Batang tumbuh 0,4 dtk, berselang 0,05 dtk. Maks 6 batang.
+     data: {title, unit, higher_is_better, bars:[{name, value, highlight}]} -->
+<style>
+#panel{background:rgba(0,0,0,.7);border-radius:.3em;padding:.7em .9em .8em;width:24em}
+.hd{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:.55em}
+.tt{font-family:var(--display);font-size:1.5em;color:var(--ink);line-height:1}
+.un{font-family:var(--text);font-weight:600;font-size:.72em;color:var(--sub);text-transform:uppercase;letter-spacing:.06em}
+.row{display:grid;grid-template-columns:8.2em 1fr;align-items:center;gap:.6em;margin:.32em 0}
+.nm{font-family:var(--text);font-weight:600;font-size:.82em;color:var(--sub);text-align:right;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.row.hi .nm{color:var(--ink)}
+.tr{position:relative;height:1.25em;display:flex;align-items:center}
+.bar{height:100%;border-radius:.16em;background:#7A7A7A;transform-origin:left center}
+.row.hi .bar{background:var(--accent)}
+.val{font-family:var(--display);font-size:1em;color:var(--ink);margin-left:.4em;white-space:nowrap}
+</style>
+<script>
+const BASE = VERTICAL ? 34 : 38;
+let bars = [];
+const num = v => typeof v === 'number' ? v : parseFloat(String(v).replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0;
+function setup() {
+  const list = (DATA.bars || []).slice(0, 6);
+  const max = Math.max(...list.map(b => num(b.value)), 1e-9);
+  const hint = DATA.higher_is_better === false ? 'lebih kecil lebih baik' : '';
+  const unit = [DATA.unit, hint].filter(Boolean).map(esc).join(' · ');
+  g.innerHTML = `<div id="panel"><div class="hd"><div class="tt">${esc(DATA.title || '')}</div>` +
+    `<div class="un">${unit}</div></div>` +
+    list.map(b => `<div class="row ${b.highlight ? 'hi' : ''}"><div class="nm">${esc(b.name)}</div>` +
+      `<div class="tr"><div class="bar" style="width:${(num(b.value) / max) * 78}%"></div>` +
+      `<div class="val">${fmtNum(typeof b.value === 'number' ? b.value : String(b.value))}</div></div></div>`).join('') +
+    '</div>';
+  bars = [...g.querySelectorAll('.row')];
+  const end = 0.4 + 0.05 * (bars.length - 1);
+  return {anim: end, preview: Math.max(0, end - 5 / FPS)};
+}
+function render(t) {
+  g.style.opacity = easeOut(prog(t, 0, 0.15));
+  g.style.transform = 'none';
+  bars.forEach((r, i) => {
+    const p = easeOut(prog(t, 0.05 * i, 0.4));
+    r.querySelector('.bar').style.transform = `scaleX(${p})`;
+    r.querySelector('.val').style.opacity = clamp((p - 0.6) / 0.4);
+  });
+}
+</script>

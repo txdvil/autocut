@@ -73,7 +73,8 @@ skor kata kunci Shorts (langkah 1 SPEC-grafis) · **v0.9.6** config `graphics` +
 kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render grafis fase 1 (big_number, counter,
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
 di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7) · **v0.9.12** fase 2 bagian 1: `chapter` + `title_card`,
-`spec_card` (langkah 8a).
+`spec_card` (langkah 8a) · **v0.9.13** fase 2 lengkap: `compare_labels`, `bar_chart`, `highlight`,
+`source_card` (langkah 8b).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -146,8 +147,15 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   gelap 40%, lalu pil masuk. Di sequence horizontal chapter MENETAP sampai chapter berikutnya/akhir VO, di track
   `graphics.track + 1` (V3). `spec_card` = panel hitam 60%, judul kecil abu + maks 2 baris Anton, fade 0,15 dtk,
   default posisi bawah di video panjang. Template boleh punya `place()` sendiri (`_base.html`).
-  Tes regresi `phase2_check`: storyboard itel diubah ke 1920x1080. **Belum dicek di Premiere: V3 chapter.**
-  Berikutnya 8b: `compare_labels`, `bar_chart`, `highlight`, `source_card`; lalu fase 3 `battery_hud`.
+  Tes regresi `phase2_check`: storyboard itel diubah ke 1920x1080. **Terverifikasi di Premiere: chapter V3 + spec_card.**
+  8b selesai (v0.9.13): `compare_labels` (nilai Anton di x tiap item, zona atas, highlight oranye, dikecilkan
+  sampai tak bertumpuk), `bar_chart` (panel 70%, batang tumbuh 0,4 dtk berselang 0,05, oranye vs #7A7A7A,
+  `higher_is_better: false` → "lebih kecil lebih baik", data_ref daftar → bars), `highlight` (seluruh frame:
+  gelap di luar lingkaran, lingkaran 4 px tergambar 0,25 dtk, r relatif sisi pendek, label di bawah/atas),
+  `source_card` (gambar dicari di folder storyboard/VO → `image_path`, zoom 1→1,08 sepanjang durasi = semua
+  frame dirender, stabilo 35%, stamp). Validasi data tiap tipe. Template bisa `window.__ready_p` (tunggu gambar).
+  `fit()` juga mengukur scrollWidth. Tes `phase2b_check` (render langsung). Belum dicek di Premiere: 8b.
+  Usulan AI untuk tipe fase 2 belum ada. Berikutnya fase 3 `battery_hud` (+ `line_chart`), lalu langkah 9 `shot_type`.
   - Catatan: file uji regresi memakai VO senyap (anullsrc) + footage sintetis; sinkron suara dicek di proyek asli.
   - Usulan ke user (menunggu keputusan): mode panjang pakai `grafik.json` (spesifikasi hanya punya storyboard);
     `shot_type` (bagian 7) di balik opsi default mati.

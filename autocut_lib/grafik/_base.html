@@ -69,12 +69,19 @@ function fit(base) {
   g.style.fontSize = s + 'px';
   for (let i = 0; i < 40; i++) {
     const r = g.getBoundingClientRect();
-    if (r.width <= z.w - 24 && r.height <= z.h - 24) break;
+    if (Math.max(r.width, g.scrollWidth) <= z.w - 24 && Math.max(r.height, g.scrollHeight) <= z.h - 24) break;
     s *= 0.94;
     g.style.fontSize = s + 'px';
   }
   return s;
 }
+// angka -> format Indonesia (titik ribuan, koma desimal); teks dibiarkan
+const fmtNum = v => {
+  if (typeof v !== 'number') return esc(v);
+  const [a, b] = String(v).split('.');
+  return a.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (b ? ',' + b : '');
+};
+const fileUrl = p => 'file:///' + encodeURI(String(p).replace(/\\/g, '/')).replace(/#/g, '%23');
 window.onerror = (m) => { window.__error = String(m); };
 </script>
 <!--TEMPLATE-->

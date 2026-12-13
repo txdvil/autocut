@@ -1,0 +1,45 @@
+<!-- compare_labels: nilai besar di atas tiap perangkat (posisi x 0-1), nama kecil di bawahnya. Item yang
+     di-highlight oranye, lainnya putih. data: {items:[{value, sub, x}], highlight} -->
+<style>
+#g{position:absolute;inset:0;display:block}
+.it{position:absolute;top:0;display:flex;flex-direction:column;align-items:center;transform-origin:50% 60%}
+.it .v{font-family:var(--display);font-size:1em;color:var(--ink);white-space:nowrap}
+.it.hi .v{color:var(--accent)}
+.it .s{font-family:var(--text);font-weight:700;font-size:.22em;letter-spacing:.04em;color:var(--ink);
+  margin-top:.25em;white-space:nowrap;text-transform:uppercase}
+</style>
+<script>
+const BASE = VERTICAL ? 120 : 110;
+let items = [];
+function place() {
+  const y0 = SAFE.top[0], y1 = SAFE.top[1];
+  Object.assign(zone.style, {left: '0px', top: y0 + 'px', width: W + 'px', height: (y1 - y0) + 'px', display: 'block'});
+  return {w: 1e9, h: 1e9};
+}
+function setup() {
+  const list = DATA.items || [];
+  g.innerHTML = list.map((it, i) =>
+    `<div class="it ${i === DATA.highlight ? 'hi' : ''}"><div class="v o">${esc(it.value)}</div>` +
+    (it.sub ? `<div class="s o">${esc(it.sub)}</div>` : '') + '</div>').join('');
+  items = [...g.querySelectorAll('.it')];
+  // ukuran: kecilkan sampai label tidak saling tumpuk dan tetap di area aman
+  let s = BASE;
+  const lay = () => items.forEach((el, i) => {
+    const cx = clamp(Number(list[i].x) * W, SAFE.x0, SAFE.x1);
+    el.style.left = (cx - el.offsetWidth / 2) + 'px';
+    el.style.top = ((SAFE.top[1] - SAFE.top[0] - el.offsetHeight) / 2) + 'px';
+  });
+  for (let k = 0; k < 40; k++) {
+    g.style.fontSize = s + 'px'; lay();
+    const r = items.map(el => el.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+    const ok = r.every((b, i) => b.left >= SAFE.x0 - 1 && b.right <= SAFE.x1 + 1 && (i === 0 || b.left > r[i - 1].right + 24));
+    if (ok) break;
+    s *= 0.93;
+  }
+  return {anim: 0.2 + 0.05 * (items.length - 1), preview: 0.05 * (items.length - 1)};
+}
+function render(t) {
+  g.style.opacity = 1;
+  items.forEach((el, i) => popIn(el, t, 0.05 * i));
+}
+</script>

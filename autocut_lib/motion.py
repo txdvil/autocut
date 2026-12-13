@@ -299,7 +299,8 @@ def render_one(br, item, w, h, fps, out, png, gcfg, ffmpeg):
             if time.time() - t0 > 20:
                 raise MotionError(f"Template '{item['type']}' tidak siap. {br.eval('window.__error || \"\"')}")
             time.sleep(0.05)
-        info = br.eval("document.fonts.ready.then(() => window.__setup())", await_promise=True) or {}
+        info = br.eval("Promise.all([document.fonts.ready, window.__ready_p]).then(() => window.__setup())",
+                       await_promise=True) or {}
         err = br.eval("window.__error || ''")
         if err:
             raise MotionError(f"Error di template '{item['type']}': {err}")
@@ -397,13 +398,28 @@ DEMO = [
     {"type": "chapter", "data": {"name": "Performa", "index": 4, "total": 7, "title_card": True}, "dur": 4.0},
     {"type": "spec_card", "data": {"title": "Redmi Note 17 Pro Max",
                                    "lines": ["Snapdragon 6 Gen 5", "6,83\" AMOLED 1,5K 120Hz"]}},
+    {"type": "compare_labels", "data": {"items": [{"value": "229,5 g", "sub": "Redmi Note 17 Pro Max", "x": 0.3},
+                                                  {"value": "205 g", "sub": "Pembanding", "x": 0.7}], "highlight": 0}},
+    {"type": "bar_chart", "data": {"title": "AnTuTu v11", "unit": "poin", "bars": [
+        {"name": "Redmi Note 17 Pro Max", "value": 1052340, "highlight": True}, {"name": "Poco X8", "value": 987000},
+        {"name": "Galaxy A57", "value": 812450}]}, "dur": 3.0},
+    {"type": "highlight", "data": {"x": 0.62, "y": 0.35, "r": 0.12, "label": "LAYAR *2,01 INCI*", "dim": 0.5}},
+    {"type": "source_card", "data": {"image": "__demo__", "marks": [{"x": 0.1, "y": 0.42, "w": 0.5, "h": 0.08}],
+                                     "stamp": "AccuBattery"}},
 ]
 
 
 def demo(out_dir, w, h, fps, position="top"):
+    from .media import ffmpeg as ffmpeg_path
+    os.makedirs(out_dir, exist_ok=True)
+    img = os.path.join(out_dir, "demo_sumber.png")
+    subprocess.run([ffmpeg_path(), "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1080x1350", "-frames:v", "1",
+                    img], check=True, creationflags=_NO_WINDOW)
     items = []
     for d in DEMO:
         dur = d.get("dur", 2.0)
+        if d["type"] == "source_card":
+            d = {**d, "data": {**d["data"], "image_path": img}}
         x = {"row": "demo", "status": "ok", "start": 0.0, "dur": dur, "start_frame": 0,
              "end_frame": int(dur * fps), "position": position, **d}
         items.append(x)

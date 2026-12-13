@@ -23,6 +23,8 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
   7b. tests.json + data_ref: nilai & format Indonesia, data storyboard menang, error file/jalur tidak ada
   7c. fase 2 di sequence horizontal (aturan video panjang): chapter + title_card menetap di V3 sampai chapter
       berikutnya, nomor bagian otomatis, spec_card di bawah, semua dirender dengan jumlah frame benar
+  7d. fase 2 lainnya (render langsung, 1080x1920): compare_labels, bar_chart (data_ref -> bars), highlight,
+      source_card (gambar dicari di folder storyboard) + validasi data yang salah
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -404,6 +406,60 @@ def phase2_check(fix):
     return not errs
 
 
+def phase2b_check():
+    from autocut_lib import grafis, media, motion
+    rd = os.path.join(WORK, "graphic_phase2b")
+    os.makedirs(rd, exist_ok=True)
+    subprocess.run([ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=800x1000", "-frames:v", "1",
+                    os.path.join(rd, "bukti.png")], check=True)
+    json.dump({"benchmarks": {"antutu": [{"name": "itel A300+", "value": 412345, "highlight": True},
+                                         {"name": "Pembanding", "value": 389000}]}},
+              open(os.path.join(rd, "tests.json"), "w", encoding="utf-8"))
+    src = {
+        "S1": {"type": "compare_labels", "data": {"items": [{"value": "199 g", "sub": "itel", "x": 0.3},
+                                                            {"value": "205 g", "sub": "Pembanding", "x": 0.7}],
+                                                  "highlight": 0}},
+        "S2": {"type": "bar_chart", "data_ref": "tests.json#benchmarks.antutu", "data": {"title": "AnTuTu",
+                                                                                        "unit": "poin"}},
+        "S3": {"type": "highlight", "data": {"x": 0.6, "y": 0.4, "r": 0.1, "label": "LAYAR 2,01 INCI"}},
+        "S4": {"type": "source_card", "data": {"image": "bukti.png", "marks": [{"x": 0.1, "y": 0.4, "w": 0.5,
+                                                                              "h": 0.08}], "stamp": "Sumber"}},
+        "S5": {"type": "source_card", "data": {"image": "tidak_ada.png"}},
+        "S6": {"type": "compare_labels", "data": {"items": [{"value": "1", "x": 2}]}},
+        "S7": {"type": "bar_chart", "data": {"bars": [{"name": "a", "value": "banyak"}]}},
+    }
+    sb = {"path": os.path.join(rd, "sb.json"), "rows": [{"id": k, "onscreen_text": ""} for k in src],
+          "graphic_src": src}
+    errs = []
+    e = grafis.apply_to_storyboard({"graphics": {"enabled": True}, "project": {}}, sb, lambda m: None)
+    for rid, msg in (("S5", "tidak ditemukan"), ("S6", "compare_labels.items"), ("S7", "bar_chart.bars")):
+        if not any(x.startswith(rid) and msg in x for x in e):
+            errs.append(f"{rid}: harusnya error '{msg}', dapat {e}")
+    g = {r["id"]: r.get("graphic") for r in sb["rows"]}
+    if len((g["S2"] or {}).get("data", {}).get("bars", [])) != 2:
+        errs.append(f"S2 bars dari tests.json: {g['S2']}")
+    items = []
+    for k in ("S1", "S2", "S3", "S4"):
+        items.append({"row": k, "type": g[k]["type"], "data": g[k]["data"], "status": "ok", "position": "top",
+                      "start": 0.0, "dur": 2.0, "start_frame": 0, "end_frame": 50, "trigger_at": None})
+    done = motion.render_graphics({"graphics": {"enabled": True}}, items, 1080, 1920, 25, rd)
+    if len(done) != 4:
+        errs.append("gagal render: " + "; ".join(f"{x['row']}: {x.get('render_error')}" for x in items
+                                                 if not x.get("file")))
+    for x in done:
+        n = subprocess.run([media.ffprobe(), "-v", "error", "-count_frames", "-show_entries", "stream=nb_read_frames",
+                            "-of", "csv=p=0", x["file"]], capture_output=True, text=True).stdout.strip()
+        bb = _alpha_bbox(x["png"])
+        if int(n) != 50 or not bb:
+            errs.append(f"{x['clip']}: {n} frame, isi {bb}")
+        elif x["type"] != "highlight" and (bb[2] > 1080 - 140 or bb[3] > 1920 - 480):
+            errs.append(f"{x['clip']}: di luar area aman {bb}")
+    for x in errs:
+        print("  fase 2b: " + x)
+    print(f"  fase 2b (compare_labels, bar_chart, highlight, source_card): {'OK' if not errs else 'GAGAL'}")
+    return not errs
+
+
 def suggest_check(fix):
     from autocut_lib import providers, storyboard, usulan
     rd = os.path.join(WORK, "graphic_suggest")
@@ -577,6 +633,7 @@ def main():
             zoom_ok = graphic_schema_check(fix) and zoom_ok
             zoom_ok = suggest_check(fix) and zoom_ok
             zoom_ok = phase2_check(fix) and zoom_ok
+            zoom_ok = phase2b_check() and zoom_ok
     finally:
         cleanup_ref(tmp)
         if not a.keep:

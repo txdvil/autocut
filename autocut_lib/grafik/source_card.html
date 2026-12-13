@@ -1,0 +1,48 @@
+<!-- source_card: screenshot sumber sebagai bukti, di kartu bersudut membulat, zoom pelan 1,00 -> 1,08 sepanjang
+     durasi. Tiap `marks` jadi stabilo oranye 35% yang tersapu dari kiri 0,3 dtk. `stamp` = label sumber.
+     data: {image (dicari di folder storyboard/VO), marks:[{x,y,w,h}], stamp} -->
+<style>
+#card{position:relative;border-radius:22px;overflow:hidden;box-shadow:0 18px 60px rgba(0,0,0,.55);
+  background:#111;line-height:0}
+#inner{position:relative;transform-origin:50% 50%}
+#inner img{display:block}
+.mk{position:absolute;background:var(--accent);opacity:.35;transform-origin:left center;border-radius:4px}
+#stamp{font-family:var(--text);font-weight:700;font-size:34px;letter-spacing:.05em;text-transform:uppercase;
+  color:#16171b;background:var(--accent);border-radius:8px;padding:8px 14px;margin-top:18px;line-height:1}
+</style>
+<script>
+const BASE = 26;
+const IMG = new Image();
+window.__ready_p = new Promise((ok, bad) => { IMG.onload = ok; IMG.onerror = () => bad('gambar tidak bisa dibuka'); });
+IMG.src = fileUrl(DATA.image_path || DATA.image);
+let inner, marks = [];
+function place() {
+  Object.assign(zone.style, {left: SAFE.x0 + 'px', top: SAFE.y0 + 'px', width: (SAFE.x1 - SAFE.x0) + 'px',
+    height: (SAFE.y1 - SAFE.y0) + 'px'});
+  return {w: 1e9, h: 1e9};
+}
+function setup() {
+  const zw = (SAFE.x1 - SAFE.x0) * 0.9, zh = (SAFE.y1 - SAFE.y0) * (DATA.stamp ? 0.8 : 0.9);
+  const k = Math.min(zw / IMG.naturalWidth, zh / IMG.naturalHeight);
+  const iw = IMG.naturalWidth * k, ih = IMG.naturalHeight * k;
+  g.style.fontSize = BASE + 'px';
+  g.innerHTML = `<div id="card"><div id="inner"></div></div>` + (DATA.stamp ? `<div id="stamp">${esc(DATA.stamp)}</div>` : '');
+  inner = document.getElementById('inner');
+  IMG.style.width = iw + 'px'; IMG.style.height = ih + 'px';
+  inner.appendChild(IMG);
+  for (const m of DATA.marks || []) {
+    const el = document.createElement('div');
+    el.className = 'mk';
+    Object.assign(el.style, {left: m.x * iw + 'px', top: m.y * ih + 'px', width: m.w * iw + 'px', height: m.h * ih + 'px'});
+    inner.appendChild(el);
+    marks.push(el);
+  }
+  return {anim: DUR, preview: 0};          // zoom pelan sepanjang durasi: semua frame dirender
+}
+function render(t) {
+  g.style.opacity = easeOut(prog(t, 0, 0.15));
+  g.style.transform = 'none';
+  inner.style.transform = `scale(${lerp(1, 1.08, prog(t, 0, DUR))})`;
+  marks.forEach((el, i) => { el.style.transform = `scaleX(${easeOut(prog(t, 0.15 + 0.1 * i, 0.3))})`; });
+}
+</script>

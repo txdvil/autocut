@@ -1,0 +1,47 @@
+<!-- highlight: area di luar lingkaran digelapkan (dim), garis lingkaran oranye 4 px tergambar 0,25 dtk, label di
+     dekat lingkaran. Koordinat 0-1 terhadap frame; r terhadap sisi pendek. data: {x, y, r, label, dim} -->
+<style>
+#hl{position:absolute;inset:0}
+#lbl{position:absolute;font-family:var(--display);font-size:64px;color:var(--ink);white-space:nowrap}
+</style>
+<script>
+const BASE = 64;
+let ring, shade, lbl, L;
+function place() { zone.style.display = 'none'; return {w: 1e9, h: 1e9}; }
+function setup() {
+  const cx = clamp(Number(DATA.x)) * W, cy = clamp(Number(DATA.y)) * H;
+  const r = clamp(Number(DATA.r || 0.12)) * Math.min(W, H);
+  const dim = DATA.dim == null ? 0.5 : clamp(Number(DATA.dim));
+  const el = document.createElement('div');
+  el.id = 'hl';
+  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><mask id="m">` +
+    `<rect width="${W}" height="${H}" fill="white"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="black"/></mask></defs>` +
+    `<rect id="sh" width="${W}" height="${H}" fill="black" fill-opacity="${dim}" mask="url(#m)"/>` +
+    `<circle id="rg" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${CFG.STYLE.accent}" stroke-width="4"` +
+    ` transform="rotate(-90 ${cx} ${cy})"/></svg>`;
+  document.body.appendChild(el);
+  ring = el.querySelector('#rg'); shade = el.querySelector('#sh');
+  L = 2 * Math.PI * r;
+  ring.style.strokeDasharray = L;
+  if (DATA.label) {
+    lbl = document.createElement('div');
+    lbl.id = 'lbl';
+    lbl.className = 'o';
+    lbl.innerHTML = marked(DATA.label);
+    el.appendChild(lbl);
+    let s = VERTICAL ? 70 : 64;
+    lbl.style.fontSize = s + 'px';
+    while (lbl.offsetWidth > SAFE.x1 - SAFE.x0 && s > 20) { s *= 0.93; lbl.style.fontSize = s + 'px'; }
+    const below = cy + r + 20 + lbl.offsetHeight <= SAFE.y1;
+    const ly = below ? cy + r + 20 : cy - r - 20 - lbl.offsetHeight;
+    lbl.style.left = clamp(cx - lbl.offsetWidth / 2, SAFE.x0, SAFE.x1 - lbl.offsetWidth) + 'px';
+    lbl.style.top = clamp(ly, SAFE.y0, SAFE.y1 - lbl.offsetHeight) + 'px';
+  }
+  return {anim: 0.25, preview: 0};
+}
+function render(t) {
+  shade.style.opacity = easeOut(prog(t, 0, 0.12));
+  ring.style.strokeDashoffset = L * (1 - easeOut(prog(t, 0, 0.25)));
+  if (lbl) popIn(lbl, t, 0.05);
+}
+</script>
