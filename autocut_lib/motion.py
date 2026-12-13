@@ -3,7 +3,8 @@
 Tiap tipe grafis adalah halaman web kecil (autocut_lib/grafik/<tipe>.html) dengan fungsi render(t).
 Chrome/Edge headless (tanpa paket tambahan, lewat DevTools Protocol) membuka halaman, memutar waktu frame demi
 frame, mengambil screenshot berlatar transparan, lalu FFmpeg merangkainya menjadi .mov ProRes 4444.
-Bagian diam setelah animasi masuk dirender sekali lalu diulang oleh FFmpeg (filter tpad).
+Bagian diam setelah animasi masuk dirender sekali lalu diulang oleh FFmpeg (filter loop), jadi grafis yang
+menetap lama (chapter) tetap cepat dirender.
 
 Spesifikasi meminta cairo; diganti browser karena pycairo tidak terpasang di PC user dan browser memberi
 antialias + tipografi (kerning, font sistem) tanpa paket tambahan.
@@ -12,6 +13,7 @@ Coba cepat: python -m autocut_lib.motion --demo D:/tes_grafik --size 1080x1920 -
 """
 import base64
 import json
+import math
 import os
 import shutil
 import socket
@@ -249,8 +251,8 @@ def build_html(item, css_w, css_h, w, h, fps, gcfg):
     tp = item["type"]
     fp = os.path.join(TEMPLATE_DIR, f"{tp}.html")
     if not os.path.exists(fp):
-        raise MotionError(f"Tipe grafis '{tp}' belum bisa dirender (fase 1: big_number, counter, from_to, box, "
-                          "pop_text)")
+        have = ", ".join(sorted(x[:-5] for x in os.listdir(TEMPLATE_DIR) if x.endswith(".html") and x[0] != "_"))
+        raise MotionError(f"Tipe grafis '{tp}' belum bisa dirender (tersedia: {have})")
     body = open(fp, encoding="utf-8").read()
     base = open(os.path.join(TEMPLATE_DIR, "_base.html"), encoding="utf-8").read()
     vertical = h > w
@@ -306,16 +308,20 @@ def render_one(br, item, w, h, fps, out, png, gcfg, ffmpeg):
         pv = min(total, int(round(float(info.get("preview") or 0) * fps)) + PREVIEW_FRAME) - 1
         # frame bergerak: sampai animasi masuk selesai (minimal sampai frame pratinjau), sisanya diam
         moving = min(total, max(pv + 1, int(float(info.get("anim") or 0) * fps) + 2))
+        # animasi keluar (hanya chapter: fade 0,2 dtk) dirender di akhir; di antaranya frame diam diulang FFmpeg
+        ex = min(total - moving, int(math.ceil(float(info.get("exit") or 0) * fps - 1e-6)))
+        still = total - moving - ex
+        frames = list(range(moving)) + list(range(total - ex, total))
         part = out + ".part.mov"
         vf = f"scale={w}:{h}:flags=lanczos,format=yuva444p10le"
-        if total > moving:
-            vf += f",tpad=stop_mode=clone:stop={total - moving}"
+        if still > 0:
+            vf = f"loop=loop={still}:size=1:start={moving - 1}," + vf
         cmd = [ffmpeg, "-loglevel", "error", "-y", "-f", "image2pipe", "-framerate", _rate(fps), "-c:v", "png",
                "-i", "-", "-vf", vf, "-c:v", "prores_ks", "-profile:v", "4", "-pix_fmt", "yuva444p10le",
                "-vendor", "apl0", "-an", part]
         ff = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=_NO_WINDOW)
         try:
-            for i in range(moving):
+            for i in frames:
                 br.eval(f"window.__seek({i / fps:.6f})", await_promise=True)
                 data = base64.b64decode(br.call("Page.captureScreenshot", {"format": "png"})["data"])
                 ff.stdin.write(data)
@@ -388,14 +394,18 @@ DEMO = [
     {"type": "from_to", "data": {"from": "61%/jam", "to": "26%/jam", "label": "SAMBIL DIPAKAI"}, "trigger_at": 0.3},
     {"type": "box", "data": {"text": "KADANG TIDAK RESPONSIF"}},
     {"type": "pop_text", "data": {"text": "BERGUNA atau *GIMMICK?*"}},
+    {"type": "chapter", "data": {"name": "Performa", "index": 4, "total": 7, "title_card": True}, "dur": 4.0},
+    {"type": "spec_card", "data": {"title": "Redmi Note 17 Pro Max",
+                                   "lines": ["Snapdragon 6 Gen 5", "6,83\" AMOLED 1,5K 120Hz"]}},
 ]
 
 
 def demo(out_dir, w, h, fps, position="top"):
     items = []
     for d in DEMO:
-        x = {"row": "demo", "status": "ok", "start": 0.0, "dur": 2.0, "start_frame": 0,
-             "end_frame": int(2.0 * fps), "position": position, **d}
+        dur = d.get("dur", 2.0)
+        x = {"row": "demo", "status": "ok", "start": 0.0, "dur": dur, "start_frame": 0,
+             "end_frame": int(dur * fps), "position": position, **d}
         items.append(x)
     cfg = {"graphics": {"enabled": True, "keep_html": True}}
     for x in render_graphics(cfg, items, w, h, fps, out_dir):

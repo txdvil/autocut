@@ -21,6 +21,8 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
      jumlah frame, PNG frame ke-6 di area aman Shorts, klip di V2 tanpa efek, angka grafis = angka VO,
      bagian "Grafis" di laporan.html
   7b. tests.json + data_ref: nilai & format Indonesia, data storyboard menang, error file/jalur tidak ada
+  7c. fase 2 di sequence horizontal (aturan video panjang): chapter + title_card menetap di V3 sampai chapter
+      berikutnya, nomor bagian otomatis, spec_card di bawah, semua dirender dengan jumlah frame benar
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -354,6 +356,54 @@ def schedule_unit_check():
     return ok
 
 
+def phase2_check(fix):
+    from autocut_lib import media
+    sb = json.load(open(STORYBOARD, encoding="utf-8"))
+    sb["sequence"] = {"width": 1920, "height": 1080}
+    for r in sb["storyboard"]:
+        r["onscreen_text"] = ""
+        if r["id"] == "S1":
+            r["graphic"] = {"type": "chapter", "data": {"name": "Layar belakang", "title_card": True}}
+        if r["id"] == "S3":
+            r["graphic"] = {"type": "spec_card", "data": {"title": "itel A300+", "lines": ["Layar belakang 2,01\""]}}
+        if r["id"] == "S6":
+            r["graphic"] = {"type": "chapter", "data": {"name": "Kekurangan"}}
+    rd = os.path.join(WORK, "graphic_phase2")
+    os.makedirs(rd, exist_ok=True)
+    sbp = os.path.join(rd, "storyboard-h.json")
+    json.dump(sb, open(sbp, "w", encoding="utf-8"), ensure_ascii=False)
+    out = run(ROOT, "short", os.path.join(rd, "run"), fix, graphics=True, storyboard=sbp)
+    plan = {x["row"]: x for x in json.load(open(os.path.join(out, "graphics_plan.json"), encoding="utf-8"))}
+    errs = []
+    c1, c2, sp = plan.get("S1", {}), plan.get("S6", {}), plan.get("S3", {})
+    if not (c1.get("persistent") and c2.get("persistent") and c1.get("end_frame") == c2.get("start_frame")):
+        errs.append(f"chapter tidak menetap sampai chapter berikutnya: {c1.get('end_frame')} vs {c2.get('start_frame')}")
+    if (c1.get("data", {}).get("index"), c1.get("data", {}).get("total"), c2.get("data", {}).get("index")) != (1, 2, 2):
+        errs.append(f"nomor bagian: {c1.get('data')} {c2.get('data')}")
+    if sp.get("status") == "dibatalkan" or sp.get("position") != "bottom":
+        errs.append(f"spec_card: {sp.get('status')} {sp.get('position')}")
+    for x in plan.values():
+        if x["status"] == "dibatalkan":
+            continue
+        if not x.get("file") or not os.path.exists(x["file"]):
+            errs.append(f"{x['row']}: tidak dirender ({x.get('render_error')})")
+            continue
+        n = subprocess.run([media.ffprobe(), "-v", "error", "-count_frames", "-show_entries", "stream=nb_read_frames",
+                            "-of", "csv=p=0", x["file"]], capture_output=True, text=True).stdout.strip()
+        if int(n) != x["end_frame"] - x["start_frame"]:
+            errs.append(f"{x['clip']}: {n} frame, harusnya {x['end_frame'] - x['start_frame']}")
+    xmls = [f for f in os.listdir(out) if f.lower().endswith(".xml")]
+    trs = ET.parse(os.path.join(out, xmls[0])).getroot().find("sequence/media/video").findall("track")
+    names = [[c.findtext("name") for c in t.findall("clipitem")] for t in trs]
+    if len(trs) < 3 or [n for n in names[2]] != [c1.get("clip"), c2.get("clip")] or \
+            sp.get("clip") not in names[1]:
+        errs.append(f"track XML: {names[1:]}")
+    for e in errs:
+        print("  fase 2: " + e)
+    print(f"  fase 2 (chapter + title_card, spec_card): {'OK' if not errs else 'GAGAL'}")
+    return not errs
+
+
 def suggest_check(fix):
     from autocut_lib import providers, storyboard, usulan
     rd = os.path.join(WORK, "graphic_suggest")
@@ -526,6 +576,7 @@ def main():
             print("\n== Skema graphic (kode sekarang)")
             zoom_ok = graphic_schema_check(fix) and zoom_ok
             zoom_ok = suggest_check(fix) and zoom_ok
+            zoom_ok = phase2_check(fix) and zoom_ok
     finally:
         cleanup_ref(tmp)
         if not a.keep:

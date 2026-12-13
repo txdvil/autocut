@@ -1,0 +1,23 @@
+<!-- spec_card: judul kecil di atas, baris spesifikasi (maks 2) di bawahnya, di atas panel gelap 60%.
+     Muncul dengan fade 0,15 dtk. data: {title, lines[]} -->
+<style>
+#card{background:rgba(0,0,0,.6);border-radius:.14em;padding:.32em .6em .36em;display:flex;flex-direction:column;
+  align-items:center;gap:.08em}
+.ttl{font-family:var(--text);font-weight:700;font-size:.34em;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--sub);margin-bottom:.15em}
+.ln{font-family:var(--display);font-size:1em;color:var(--ink);line-height:1.06;white-space:nowrap}
+.ln:first-of-type{color:var(--ink)}
+</style>
+<script>
+const BASE = VERTICAL ? 96 : 84;
+function setup() {
+  const lines = (Array.isArray(DATA.lines) ? DATA.lines : [DATA.lines]).filter(Boolean).slice(0, 2);
+  g.innerHTML = `<div id="card"><div class="ttl">${esc(DATA.title)}</div>` +
+    lines.map(l => `<div class="ln">${marked(l)}</div>`).join('') + '</div>';
+  return {anim: 0.15, preview: 0};
+}
+function render(t) {
+  g.style.opacity = easeOut(prog(t, 0, 0.15));
+  g.style.transform = 'none';
+}
+</script>

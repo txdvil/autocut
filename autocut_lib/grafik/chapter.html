@@ -1,0 +1,57 @@
+<!-- chapter: pil kecil di pojok kiri bawah "Performa 4/7", menetap sepanjang bagian (video panjang).
+     Masuk geser dari kiri 0,2 dtk, keluar fade 0,2 dtk (satu-satunya grafis dengan animasi keluar).
+     title_card true: kartu satu kata besar 1,5 dtk di awal bagian di atas B-roll yang digelapkan 40%,
+     lalu pil masuk. data: {name, index, total, title_card} -->
+<style>
+#pill{display:flex;align-items:baseline;gap:.4em;background:rgba(0,0,0,.65);border-radius:.5em;
+  padding:.42em .8em .38em;white-space:nowrap}
+#pill .nm{font-family:var(--text);font-weight:700;color:var(--ink);letter-spacing:.02em}
+#pill .ix{font-family:var(--text);font-weight:700;color:var(--accent);font-size:.82em}
+#tc{position:absolute;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}
+#tc .w{font-family:var(--display);color:var(--ink);line-height:1;white-space:nowrap;
+  text-shadow:0 6px 30px rgba(0,0,0,.5)}
+</style>
+<script>
+const BASE = VERTICAL ? 44 : 34;
+const TITLE = !!DATA.title_card;
+const TC_DUR = 1.5;
+const PILL_AT = TITLE ? Math.min(TC_DUR, Math.max(0, DUR - 0.6)) : 0;
+let pill, tc;
+function place() {
+  // pojok kiri bawah area aman
+  const h = 140;
+  Object.assign(zone.style, {left: SAFE.x0 + 'px', top: (SAFE.y1 - h) + 'px', width: ((SAFE.x1 - SAFE.x0) * 0.6) + 'px',
+    height: h + 'px', justifyContent: 'flex-start', alignItems: 'flex-end'});
+  return {w: (SAFE.x1 - SAFE.x0) * 0.6, h: h};
+}
+function setup() {
+  const ix = DATA.index ? `<span class="ix">${esc(DATA.index)}${DATA.total ? '/' + esc(DATA.total) : ''}</span>` : '';
+  g.innerHTML = `<div id="pill"><span class="nm">${esc(DATA.name)}</span>${ix}</div>`;
+  pill = document.getElementById('pill');
+  if (TITLE) {
+    tc = document.createElement('div');
+    tc.id = 'tc';
+    tc.innerHTML = `<div class="w">${esc(DATA.title || DATA.name)}</div>`;
+    document.body.appendChild(tc);
+    const w = tc.querySelector('.w');
+    let s = VERTICAL ? 230 : 260;
+    w.style.fontSize = s + 'px';
+    while (w.getBoundingClientRect().width > (SAFE.x1 - SAFE.x0) && s > 40) { s *= 0.94; w.style.fontSize = s + 'px'; }
+  }
+  return {anim: PILL_AT + 0.2, preview: 0, exit: 0.2};
+}
+function render(t) {
+  const out = 1 - prog(t, DUR - 0.2, 0.2);              // fade keluar
+  if (tc) {
+    const on = t < TC_DUR;
+    tc.style.display = on ? 'flex' : 'none';
+    tc.style.opacity = clamp(t / 0.12) * out;
+    const w = tc.querySelector('.w');
+    w.style.transform = `scale(${lerp(0.85, 1, easeOut(prog(t, 0, 0.2)))})`;
+  }
+  const p = easeOut(prog(t, PILL_AT, 0.2));
+  g.style.opacity = 1;
+  pill.style.opacity = (t >= PILL_AT ? clamp((t - PILL_AT) * FPS / 2 + 0.5) : 0) * out;
+  pill.style.transform = `translateX(${(1 - p) * -40}px)`;
+}
+</script>

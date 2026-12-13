@@ -255,6 +255,11 @@ def apply_to_storyboard(cfg, sb, warn=print):
             g = from_onscreen_text(r["onscreen_text"])
         if g:
             r["graphic"] = g
+    # chapter: nomor & jumlah bagian otomatis kalau tidak ditulis ("Performa 4/7")
+    chaps = [r["graphic"] for r in sb["rows"] if (r.get("graphic") or {}).get("type") == "chapter"]
+    for i, g in enumerate(chaps, 1):
+        g["data"].setdefault("index", i)
+        g["data"].setdefault("total", len(chaps))
     return errs
 
 
@@ -264,7 +269,8 @@ RULES = {
     "short": {"default": 2.0, "min": 1.5, "max": 3.0, "per_beats": 2, "position": "top"},
     "long": {"default": 4.0, "min": 3.0, "max": 5.0, "per_beats": 3, "position": "center"},
 }
-PERSISTENT = ("chapter", "battery_hud")     # video panjang: boleh menetap bersamaan dengan grafis lain
+PERSISTENT = ("chapter", "battery_hud")
+TYPE_POS_LONG = {"spec_card": "bottom"}       # video panjang: kartu spesifikasi di bawah (gaya Dave2D)     # video panjang: boleh menetap bersamaan dengan grafis lain
 LEAD_FRAMES = 2                               # muncul 2 frame sebelum kata pemicu
 FROM_TO_LEAD = 0.3
 
@@ -335,7 +341,7 @@ def schedule(sb, transcript, beats, anchors, fps, vertical, warn=print):
             continue
         row_a, row_b = span.get(a["id"], (a["start"], a["start"]))
         it = {"row": a["id"], "type": g["type"], "status": "ok", "note": "", "trigger_word": g.get("trigger_word", ""),
-              "trigger_at": None, "position": g.get("position") or R["position"], "converted": bool(g.get("converted")),
+              "trigger_at": None, "position": g.get("position") or (None if vertical else TYPE_POS_LONG.get(g["type"])) or R["position"], "converted": bool(g.get("converted")),
               "row_start": round(row_a, 3), "row_end": round(row_b, 3)}
         for key in ("data", "data_ref"):
             if key in g:

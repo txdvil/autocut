@@ -44,7 +44,7 @@ AI memilih momen klip per beat (`plan.json`) → XML + `laporan.html`.
 | `shorts_planner.py` | pemilih klip mode Shorts (terpisah agar mode panjang tak tersentuh), **pembagian klip global** |
 | `padanan.py` | padanan kata Shorts (notifikasi ≈ panggilan masuk ≈ pesan masuk, lagu ≈ musik, …) + grup tambahan `padanan:` di config; dipakai di prompt & skor kata kunci `shorts_planner.py` |
 | `grafis.py` | skema `graphic` storyboard (SPEC-grafis bagian 1 & 3): `TYPES` per fase, `validate`, `from_onscreen_text` (angka → `big_number`, lain → `pop_text`), `marker_text`, `apply_to_storyboard` (hanya kalau `graphics.enabled`), `schedule` (waktu + aturan bagian 2 → `graphics_plan.json`) |
-| `motion.py`, `grafik/*.html` | render grafis fase 1 (langkah 4): Chrome/Edge headless lewat DevTools (stdlib) → ProRes 4444 alpha `graphics/G01_<tipe>.mov` + PNG frame ke-6; area aman Shorts/panjang; frame diam diulang FFmpeg `tpad`; demo `python -m autocut_lib.motion --demo <dir> --size 1080x1920` |
+| `motion.py`, `grafik/*.html` | render grafis fase 1 (langkah 4): Chrome/Edge headless lewat DevTools (stdlib) → ProRes 4444 alpha `graphics/G01_<tipe>.mov` + PNG frame ke-6; area aman Shorts/panjang; frame diam diulang FFmpeg `loop`, animasi keluar (`exit`) dirender di akhir; demo `python -m autocut_lib.motion --demo <dir> --size 1080x1920` |
 | `usulan.py` | usulan grafis AI (langkah 6, `graphics.ai_suggest`): pola VO dicari kode (`detect`), AI memilih + label/teks + `confidence`, angka & tipe dicek kode (`build`) → `storyboard.suggested.json` + bagian usulan di laporan (centang → unduh `storyboard.disetujui.json`); tidak dirender |
 | `subject.py` | posisi subjek 0–1 untuk shot terpilih (vision, cache `subjects.json`) |
 | `tests/regresi.py` | tes regresi (lihat di bawah) |
@@ -72,7 +72,8 @@ skor kata kunci Shorts (langkah 1 SPEC-grafis) · **v0.9.6** config `graphics` +
 `onscreen_text` (langkah 2; belum ada render) · **v0.9.7** jadwal grafis: waktu dari `trigger_word` + aturan durasi,
 kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render grafis fase 1 (big_number, counter,
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
-di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7).
+di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7) · **v0.9.12** fase 2 bagian 1: `chapter` + `title_card`,
+`spec_card` (langkah 8a).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -140,8 +141,13 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   digabung, daftar → bars/lines/items, "37:16" → counter duration (jam desimal) / big_number "37:16" jam, angka →
   format Indonesia (10.000, 25,8). Field `data` di storyboard selalu menang. Setelah diresolusi divalidasi seperti
   data biasa; file/jalur tidak ada → error skema (berhenti). Laporan mencatat "data dari …".
-  Berikutnya langkah 8: render fase 2 (spec_card, compare_labels, bar_chart, chapter, highlight, source_card)
-  lalu fase 3 (battery_hud). Selera user: prioritaskan `chapter` + `title_card` (typography).
+  Langkah 8 dipecah. 8a selesai (v0.9.12): `chapter` = pil kiri bawah "Nama 4/7" (index/total otomatis dari
+  urutan chapter), geser masuk 0,2 dtk, fade keluar 0,2 dtk; `title_card` = satu kata besar 1,5 dtk di atas
+  gelap 40%, lalu pil masuk. Di sequence horizontal chapter MENETAP sampai chapter berikutnya/akhir VO, di track
+  `graphics.track + 1` (V3). `spec_card` = panel hitam 60%, judul kecil abu + maks 2 baris Anton, fade 0,15 dtk,
+  default posisi bawah di video panjang. Template boleh punya `place()` sendiri (`_base.html`).
+  Tes regresi `phase2_check`: storyboard itel diubah ke 1920x1080. **Belum dicek di Premiere: V3 chapter.**
+  Berikutnya 8b: `compare_labels`, `bar_chart`, `highlight`, `source_card`; lalu fase 3 `battery_hud`.
   - Catatan: file uji regresi memakai VO senyap (anullsrc) + footage sintetis; sinkron suara dicek di proyek asli.
   - Usulan ke user (menunggu keputusan): mode panjang pakai `grafik.json` (spesifikasi hanya punya storyboard);
     `shot_type` (bagian 7) di balik opsi default mati.

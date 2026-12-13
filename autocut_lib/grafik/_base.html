@@ -63,7 +63,7 @@ function placeZone() {
 
 function fit(base) {
   // kecilkan ukuran dasar sampai grafis muat di zona (ruang untuk outline/bayangan disisakan)
-  const z = placeZone();
+  const z = (typeof place === 'function') ? place() : placeZone();   // template boleh menaruh zona sendiri
   g.style.maxWidth = (z.w - 24) + 'px';       // teks panjang pindah baris dulu sebelum dikecilkan
   let s = base;
   g.style.fontSize = s + 'px';
