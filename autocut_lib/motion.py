@@ -412,7 +412,7 @@ DEMO = [
 def demo(out_dir, w, h, fps, position="top"):
     from .media import ffmpeg as ffmpeg_path
     os.makedirs(out_dir, exist_ok=True)
-    img = os.path.join(out_dir, "demo_sumber.png")
+    img = os.path.abspath(os.path.join(out_dir, "demo_sumber.png"))
     subprocess.run([ffmpeg_path(), "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1080x1350", "-frames:v", "1",
                     img], check=True, creationflags=_NO_WINDOW)
     items = []
