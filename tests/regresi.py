@@ -20,6 +20,7 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
   7. render grafis (kode sekarang saja, butuh Chrome/Edge): nama file G01_<tipe>.mov, ProRes 4444 beralpha,
      jumlah frame, PNG frame ke-6 di area aman Shorts, klip di V2 tanpa efek, angka grafis = angka VO,
      bagian "Grafis" di laporan.html
+  7b. tests.json + data_ref: nilai & format Indonesia, data storyboard menang, error file/jalur tidak ada
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -218,7 +219,8 @@ def padanan_check():
 
 
 GRAPHIC_ROWS = {   # graphic eksplisit; baris lain dikonversi dari onscreen_text
-    "S2": {"type": "big_number", "trigger_word": "dua koma nol satu", "data": {"value": "2,01", "unit": "inci"}},
+    "S2": {"type": "big_number", "trigger_word": "dua koma nol satu", "data_ref": "tests.json#layar.belakang_inci",
+           "data": {"unit": "inci"}},
     "S6": {"type": "box", "duration_sec": 2.5, "data": {"text": "KADANG TIDAK RESPONSIF"}, "position": "top"},
 }
 GRAPHIC_EXPECT = {"S1": "big_number", "S2": "big_number", "S3": "pop_text", "S4": "pop_text",
@@ -398,6 +400,35 @@ def suggest_check(fix):
     return not errs
 
 
+def data_ref_check(rd):
+    """tests.json + data_ref (SPEC bagian 6): nilai, format Indonesia, data storyboard menang, pesan error."""
+    from autocut_lib import grafis
+    errs = []
+    sb = {"path": os.path.join(rd, "storyboard-graphic.json"), "rows": [{"id": f"S{i}", "onscreen_text": ""}
+                                                                        for i in range(1, 6)],
+          "graphic_src": {
+              "S1": {"type": "counter", "data_ref": "tests.json#battery.total", "data": {"label": "TOTAL"}},
+              "S2": {"type": "big_number", "data_ref": "tests.json#battery.capacity_mah", "data": {"unit": "mAh"}},
+              "S3": {"type": "big_number", "data_ref": "tests.json#battery.sot"},
+              "S4": {"type": "big_number", "data_ref": "tidak_ada.json#a"},
+              "S5": {"type": "from_to", "data_ref": "tests.json#layar"}}}
+    e = grafis.apply_to_storyboard({"graphics": {"enabled": True}, "project": {}}, sb, lambda m: None)
+    g = {r["id"]: r.get("graphic") for r in sb["rows"]}
+    if not (g["S1"] and g["S1"]["data"]["format"] == "duration" and abs(g["S1"]["data"]["value"] - 37.2667) < 1e-3
+            and g["S1"]["data"]["label"] == "TOTAL"):
+        errs.append(f"S1 counter dari 37:16: {g['S1']}")
+    if not (g["S2"] and g["S2"]["data"]["value"] == "10.000" and g["S2"]["data"]["unit"] == "mAh"
+            and g["S2"].get("data_ref")):
+        errs.append(f"S2 big_number 10.000 mAh: {g['S2']}")
+    for rid, msg in (("S3", "battery.sot tidak ada"), ("S4", "tidak_ada.json tidak ditemukan"),
+                     ("S5", "belum punya from, to")):
+        if not any(x.startswith(rid) and msg in x for x in e):
+            errs.append(f"{rid}: harusnya error '{msg}', dapat {e}")
+    for x in errs:
+        print("  data_ref: " + x)
+    return not errs
+
+
 def graphic_schema_check(fix):
     from autocut_lib import grafis
     ok = True
@@ -425,6 +456,10 @@ def graphic_schema_check(fix):
     os.makedirs(rd, exist_ok=True)
     sbp = os.path.join(rd, "storyboard-graphic.json")
     json.dump(sb, open(sbp, "w", encoding="utf-8"), ensure_ascii=False)
+    tests_json = {"device": "itel A300+", "layar": {"belakang_inci": 2.01},
+                  "battery": {"capacity_mah": 10000, "total": "37:16", "log": []}}
+    json.dump(tests_json, open(os.path.join(rd, "tests.json"), "w", encoding="utf-8"))
+    ok = data_ref_check(rd) and ok
 
     def check(on):
         out = run(ROOT, "short", os.path.join(rd, "on" if on else "off"), fix, zoom=on, graphics=on, storyboard=sbp)

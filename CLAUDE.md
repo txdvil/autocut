@@ -72,7 +72,7 @@ skor kata kunci Shorts (langkah 1 SPEC-grafis) · **v0.9.6** config `graphics` +
 `onscreen_text` (langkah 2; belum ada render) · **v0.9.7** jadwal grafis: waktu dari `trigger_word` + aturan durasi,
 kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render grafis fase 1 (big_number, counter,
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
-di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6).
+di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -135,7 +135,13 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   (compare_labels/bar_chart/chapter/source_card menyusul bersama render fase 2). Usulan tidak dirender:
   `storyboard.suggested.json` (field `_usulan` diabaikan validasi) + tabel di laporan dengan centang dan tombol
   unduh `storyboard.disetujui.json`. Mock provider: kandidat pertama, confidence 0,6.
-  Berikutnya langkah 7: `tests.json` + `data_ref`.
+  Langkah 7 selesai (v0.9.11): `data_ref: "tests.json#jalur.titik"` dicari di folder storyboard lalu folder VO
+  (`grafis.lookup_ref`, `ref_dirs`), contoh `tests.example.json`. Nilai → `data` per tipe (`ref_to_data`): objek
+  digabung, daftar → bars/lines/items, "37:16" → counter duration (jam desimal) / big_number "37:16" jam, angka →
+  format Indonesia (10.000, 25,8). Field `data` di storyboard selalu menang. Setelah diresolusi divalidasi seperti
+  data biasa; file/jalur tidak ada → error skema (berhenti). Laporan mencatat "data dari …".
+  Berikutnya langkah 8: render fase 2 (spec_card, compare_labels, bar_chart, chapter, highlight, source_card)
+  lalu fase 3 (battery_hud). Selera user: prioritaskan `chapter` + `title_card` (typography).
   - Catatan: file uji regresi memakai VO senyap (anullsrc) + footage sintetis; sinkron suara dicek di proyek asli.
   - Usulan ke user (menunggu keputusan): mode panjang pakai `grafik.json` (spesifikasi hanya punya storyboard);
     `shot_type` (bagian 7) di balik opsi default mati.

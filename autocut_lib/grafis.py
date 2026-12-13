@@ -6,6 +6,8 @@ Satu baris storyboard punya nol atau satu `graphic`:
 
 Modul ini hanya memvalidasi dan menormalkan. Waktu muncul (langkah 3) dan render (langkah 4) menyusul.
 """
+import json
+import os
 import re
 
 # tipe -> (fase, field data yang wajib ada kalau tidak memakai data_ref)
@@ -140,6 +142,88 @@ def marker_text(g, fallback=""):
     return f"[{tp}] {t}".strip() if t else f"[{tp}] {fallback}".strip()
 
 
+# ------------------------------------------------------------------ langkah 7: tests.json + data_ref
+_HMM = re.compile(r"^(\d+):([0-5]\d)$")
+
+
+def ref_dirs(cfg, sb):
+    """Folder tempat mencari tests.json: folder storyboard, lalu folder VO (folder proyek)."""
+    out = []
+    for p in (sb.get("path"), (cfg.get("project") or {}).get("vo")):
+        if p:
+            d = os.path.dirname(os.path.abspath(p))
+            if d not in out:
+                out.append(d)
+    return out
+
+
+def lookup_ref(ref, dirs, cache=None):
+    """"tests.json#charging.duration" -> (nilai, path_file). Error -> ValueError dengan pesan jelas."""
+    fname, _, dotted = ref.partition("#")
+    if not fname or not dotted:
+        raise ValueError(f"data_ref \"{ref}\" harus berbentuk file.json#jalur.titik")
+    path = fname if os.path.isabs(fname) else next(
+        (os.path.join(d, fname) for d in dirs if os.path.exists(os.path.join(d, fname))), None)
+    if not path or not os.path.exists(path):
+        raise ValueError(f"data_ref \"{ref}\": file {fname} tidak ditemukan di {' atau '.join(dirs) or '-'}")
+    cache = cache if cache is not None else {}
+    if path not in cache:
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                cache[path] = json.load(f)
+        except ValueError as e:
+            raise ValueError(f"{fname} bukan JSON yang valid: {e}")
+    cur = cache[path]
+    walked = []
+    for key in dotted.split("."):
+        walked.append(key)
+        if isinstance(cur, dict) and key in cur:
+            cur = cur[key]
+        elif isinstance(cur, list) and key.isdigit() and int(key) < len(cur):
+            cur = cur[int(key)]
+        else:
+            raise ValueError(f"data_ref \"{ref}\": {'.'.join(walked)} tidak ada di {fname}")
+    return cur, path
+
+
+def id_number(v):
+    """Angka -> format Indonesia: 10000 -> 10.000, 25.8 -> 25,8."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return str(v)
+    a, _, b = (f"{v:.10f}".rstrip("0").rstrip(".") if isinstance(v, float) else str(v)).partition(".")
+    neg = a.startswith("-")
+    a = re.sub(r"\B(?=(\d{3})+(?!\d))", ".", a.lstrip("-"))
+    return ("-" if neg else "") + a + ("," + b if b else "")
+
+
+def ref_to_data(tp, val, data):
+    """Nilai dari tests.json -> isi `data` tipe ini. Field `data` yang ditulis di storyboard selalu menang."""
+    data = dict(data or {})
+    if isinstance(val, dict):
+        return {**val, **data}
+    if isinstance(val, list):
+        key = {"bar_chart": "bars", "spec_card": "lines", "compare_labels": "items"}.get(tp, "items")
+        return {key: val, **data}
+    m = _HMM.match(str(val).strip()) if isinstance(val, str) else None
+    if tp == "counter":
+        if m:   # "37:16" = 37 jam 16 menit
+            base = {"value": round(int(m.group(1)) + int(m.group(2)) / 60, 4), "format": "duration"}
+        else:
+            base = {"value": val}
+        return {**base, **data}
+    if tp in ("big_number",):
+        if m:
+            base = {"value": f"{int(m.group(1))}:{m.group(2)}", "unit": "jam"}
+        else:
+            base = {"value": id_number(val)}
+        return {**base, **data}
+    if tp in ("box", "pop_text"):
+        return {"text": id_number(val), **data}
+    if tp == "chapter":
+        return {"name": str(val), **data}
+    return {"value": val, **data}
+
+
 def apply_to_storyboard(cfg, sb, warn=print):
     """Isi row['graphic'] di sb (hanya kalau graphics.enabled). Error skema -> daftar pesan (dihentikan pemanggil)."""
     src = sb.get("graphic_src") or {}
@@ -148,10 +232,24 @@ def apply_to_storyboard(cfg, sb, warn=print):
             warn(f"Storyboard punya {len(src)} graphic, tapi graphics.enabled mati -> diabaikan "
                  "(onscreen_text tetap jadi marker)")
         return []
-    errs = []
+    errs, cache = [], {}
+    dirs = ref_dirs(cfg, sb)
     for r in sb["rows"]:
         if r["id"] in src:
-            g, e = validate(r["id"], src[r["id"]])
+            raw = src[r["id"]]
+            ref = str(raw.get("data_ref") or "").strip() if isinstance(raw, dict) else ""
+            if ref:
+                try:
+                    val, path = lookup_ref(ref, dirs, cache)
+                except ValueError as e:
+                    errs.append(f"{r['id']}: {e}")
+                    continue
+                tp = str(raw.get("type") or "").strip().lower()
+                raw = {**{k: v for k, v in raw.items() if k != "data_ref"},
+                       "data": ref_to_data(tp, val, raw.get("data"))}
+            g, e = validate(r["id"], raw)
+            if ref and g:
+                g["data_ref"], g["data_file"] = ref, path
             errs += e
         else:
             g = from_onscreen_text(r["onscreen_text"])

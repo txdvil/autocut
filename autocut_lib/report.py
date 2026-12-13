@@ -124,6 +124,8 @@ def _graphics_body(items, base):
             notes.append(("✓ " if av == "cocok" else "⚠ ") + "angka vs VO: " + av)
         if x.get("converted"):
             notes.append("dari onscreen_text")
+        if x.get("data_ref"):
+            notes.append("data dari " + x["data_ref"])
         clip = f"<br><span class=t>{e(x['clip'])}</span>" if x.get("clip") else ""
         rows.append(f"<tr><td>{img}</td><td><b>{e(x['row'])}</b></td><td>{e(x['type'])}{clip}<div class=ost>"
                     f"{e(marker_text(x).split('] ', 1)[-1])}</div></td><td>{when}</td><td>{trig}</td>"

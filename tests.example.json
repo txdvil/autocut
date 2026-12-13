@@ -1,0 +1,19 @@
+{
+  "device": "Redmi Note 17 Pro Max",
+  "battery": {
+    "capacity_mah": 10000,
+    "total": "37:16",
+    "sot": "9:44",
+    "screen_off_drain": { "hours": 27, "percent": 32 },
+    "log": []
+  },
+  "charging": {
+    "tool": "AccuBattery",
+    "range": "1-40",
+    "duration": "1:13",
+    "screen_off_pct_per_hour": 61.4,
+    "screen_on_pct_per_hour": 25.8,
+    "charger": "belum dikonfirmasi"
+  },
+  "benchmarks": {}
+}
