@@ -20,6 +20,8 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
   7. render grafis (kode sekarang saja, butuh Chrome/Edge): nama file G01_<tipe>.mov, ProRes 4444 beralpha,
      jumlah frame, PNG frame ke-6 di area aman Shorts, klip di V2 tanpa efek, angka grafis = angka VO,
      bagian "Grafis" di laporan.html
+  8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
+     bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
 """
 import argparse
@@ -104,7 +106,7 @@ def make_fixtures():
     return base
 
 
-def write_config(path, fix, footage, mode, out, zoom=False, graphics=False):
+def write_config(path, fix, footage, mode, out, zoom=False, graphics=False, suggest=False):
     p = lambda x: x.replace("\\", "/")  # noqa: E731
     cfg = {
         "project": {"vo": p(os.path.join(fix, f"vo_{mode}.mp3")), "script": "", "footage_dirs": [p(footage)],
@@ -115,12 +117,12 @@ def write_config(path, fix, footage, mode, out, zoom=False, graphics=False):
     if zoom:
         cfg["zoom"] = {"enabled": True, "ratio": 0.5}
     if graphics:
-        cfg["graphics"] = {"enabled": True}
+        cfg["graphics"] = {"enabled": True, "ai_suggest": suggest}
     with open(path, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=1)   # JSON = YAML yang sah
 
 
-def run(code_dir, mode, run_dir, fix, zoom=False, graphics=False, storyboard=STORYBOARD):
+def run(code_dir, mode, run_dir, fix, zoom=False, graphics=False, storyboard=STORYBOARD, suggest=False):
     """Jalankan autocut.py dari code_dir. Footage disalin per run supaya cache index tidak terbagi."""
     shutil.rmtree(run_dir, ignore_errors=True)
     footage = os.path.join(run_dir, "footage")
@@ -128,7 +130,7 @@ def run(code_dir, mode, run_dir, fix, zoom=False, graphics=False, storyboard=STO
     out = os.path.join(run_dir, "out")
     os.makedirs(out)
     cfg = os.path.join(run_dir, "config.yaml")
-    write_config(cfg, fix, footage, mode, out, zoom, graphics)
+    write_config(cfg, fix, footage, mode, out, zoom, graphics, suggest)
     cmd = [sys.executable, os.path.join(code_dir, "autocut.py"), "-c", cfg]
     if mode == "short":
         cmd += ["--storyboard", storyboard]
@@ -350,6 +352,52 @@ def schedule_unit_check():
     return ok
 
 
+def suggest_check(fix):
+    from autocut_lib import providers, storyboard, usulan
+    rd = os.path.join(WORK, "graphic_suggest")
+    out = run(ROOT, "short", rd, fix, graphics=True, suggest=True)
+    errs = []
+    doc = json.load(open(os.path.join(out, "storyboard.suggested.json"), encoding="utf-8"))
+    got = {r["id"]: r["graphic"] for r in doc["storyboard"] if r.get("graphic")}
+    s2, s6 = got.get("S2") or {}, got.get("S6") or {}
+    if set(got) != {"S2", "S6"}:
+        errs.append(f"usulan untuk baris {sorted(got)}, harusnya S2 & S6")
+    if (s2.get("type"), (s2.get("data") or {}).get("value"), (s2.get("data") or {}).get("unit")) != \
+            ("big_number", "2,01", "inci") or s2.get("trigger_word") != "dua koma nol satu":
+        errs.append(f"S2: {s2}")
+    if s6.get("type") != "box" or not (s6.get("data") or {}).get("text"):
+        errs.append(f"S6: {s6}")
+    if "Usulan grafis AI (2, belum disetujui)" not in open(os.path.join(out, "laporan.html"), encoding="utf-8").read():
+        errs.append("laporan tanpa bagian usulan")
+    # AI nakal: mengarang angka, tipe di luar pola, baris tanpa pola -> kode yang menentukan
+    tr = json.load(open(os.path.join(out, "transcript.json"), encoding="utf-8"))
+    beats = json.load(open(os.path.join(out, "beats.json"), encoding="utf-8"))
+    anchors = json.load(open(os.path.join(out, "storyboard_anchors.json"), encoding="utf-8"))
+    sb = storyboard.load_storyboard(STORYBOARD)
+
+    class Fake:
+        def chat(self, *a, **k):
+            return json.dumps({"suggestions": [
+                {"row": "S2", "type": "big_number", "value": "9.999", "label": "LAYAR 5 INCI", "confidence": 0.9},
+                {"row": "S3", "type": "big_number", "confidence": 0.9},
+                {"row": "S6", "type": "from_to", "confidence": 0.9},
+                {"row": "S7", "type": "box", "confidence": 0.9}]})
+    orig = providers.make
+    providers.make = lambda *a, **k: Fake()
+    try:
+        items = usulan.suggest({"ai": {"planner": "mock"}, "api_keys": {}}, sb, tr, anchors, beats)
+    finally:
+        providers.make = orig
+    by = {x["row"]: x["graphic"] for x in items}
+    if set(by) != {"S2"} or by["S2"]["data"]["value"] != "2,01" or "5" in by["S2"]["data"]["label"]:
+        errs.append(f"AI nakal tidak disaring: {by}")
+    for e in errs:
+        print("  usulan: " + e)
+    print(f"  usulan grafis AI: {'OK' if not errs else 'GAGAL'} (pola VO, angka dari VO, saring tipe, "
+          "storyboard.suggested.json, laporan)")
+    return not errs
+
+
 def graphic_schema_check(fix):
     from autocut_lib import grafis
     ok = True
@@ -442,6 +490,7 @@ def main():
         if a.only in (None, "short"):
             print("\n== Skema graphic (kode sekarang)")
             zoom_ok = graphic_schema_check(fix) and zoom_ok
+            zoom_ok = suggest_check(fix) and zoom_ok
     finally:
         cleanup_ref(tmp)
         if not a.keep:

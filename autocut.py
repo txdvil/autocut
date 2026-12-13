@@ -117,20 +117,40 @@ def main():
         else:
             shots, clipmap = plan(cfg, beats, index)
 
-    gfx = gfx_all = None
+    gfx = gfx_all = sugg = None
     if sb and cfg["graphics"].get("enabled"):
+        if cfg["graphics"].get("ai_suggest"):
+            sugg = _suggest_graphics(cfg, sb, sb_path, tr, _anchors, beats)
         gfx_all, gfx = _schedule_graphics(cfg, sb, tr, beats, _anchors, clipmap)
 
     log("\n[5/5] Menulis XML untuk Premiere")
     xml_path = export(cfg, shots, clipmap, tr, beats, _extra if sb else None, graphics=gfx)
     lines, total = providers.USAGE.report(cfg["prices"])
     rep = write_report(cfg, shots, lines, total, xml_path, _extra if sb else None, beats if sb else None,
-                       graphics=gfx_all)
+                       graphics=gfx_all, suggestions=sugg)
     _finish(cfg)
     log("\nSELESAI!")
     log(f"  XML     : {xml_path}")
     log(f"  Laporan : {rep}")
     log("  Di Premiere: File > Import > pilih file XML di atas.")
+
+
+def _suggest_graphics(cfg, sb, sb_path, tr, anchors, beats):
+    """Langkah 6 SPEC-grafis: usulan grafis AI untuk baris tanpa graphic -> storyboard.suggested.json."""
+    import json
+    from autocut_lib.config import out_path
+    from autocut_lib.usulan import suggest, suggested_storyboard
+    from autocut_lib.util import write_json
+    log("\n[+] Usulan grafis oleh AI")
+    items = suggest(cfg, sb, tr, anchors, beats)
+    path = out_path(cfg, "storyboard.suggested.json")
+    doc = suggested_storyboard(sb_path, items)
+    write_json(path, doc)
+    for x in items:
+        d = x["graphic"]["data"]
+        log(f"    {x['row']:4s} {x['graphic']['type']:12s} {json.dumps(d, ensure_ascii=False)}  "
+            f"(yakin {x['confidence']:.0%})")
+    return {"items": items, "path": path, "doc": doc}
 
 
 def _schedule_graphics(cfg, sb, tr, beats, anchors, clipmap):

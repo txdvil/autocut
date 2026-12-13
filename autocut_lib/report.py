@@ -135,7 +135,50 @@ def _graphics_body(items, base):
             f"<table class=gt>{head}{''.join(rows)}</table>")
 
 
-def write_report(cfg, shots, usage_lines, total_cost, xml_path, extra=None, beats=None, graphics=None):
+def _suggest_body(sugg):
+    """Usulan AI yang belum disetujui (SPEC-grafis bagian 5 & 8): centang lalu unduh storyboard baru."""
+    import json
+    e = html.escape
+    items = sugg["items"]
+    if not items:
+        return "<h2 class=gh>Usulan grafis AI</h2><div class=t>Tidak ada usulan.</div>"
+    from .grafis import marker_text
+    rows = []
+    for x in items:
+        g = x["graphic"]
+        rows.append(f"<tr><td><input type=checkbox class=us data-row='{e(x['row'])}' checked></td>"
+                    f"<td><b>{e(x['row'])}</b></td><td>{e(g['type'])}<div class=ost>"
+                    f"{e(marker_text(g).split('] ', 1)[-1])}</div></td><td>{e(g.get('trigger_word', ''))}</td>"
+                    f"<td>{x['confidence']:.0%}</td><td class=t>{e(x['reason'])}</td></tr>")
+    doc = json.dumps(sugg["doc"], ensure_ascii=False).replace("</", "<\\/")
+    js = """<script>
+const SUGG_DOC = %s;
+function unduhStoryboard() {
+  const on = new Set([...document.querySelectorAll('input.us')].filter(c => c.checked).map(c => c.dataset.row));
+  const doc = JSON.parse(JSON.stringify(SUGG_DOC));
+  for (const r of doc.storyboard || []) {
+    if (r.graphic && r.graphic._usulan) {
+      if (on.has(String(r.id))) delete r.graphic._usulan; else delete r.graphic;
+    }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], {type: 'application/json'}));
+  a.download = 'storyboard.disetujui.json';
+  a.click();
+}
+</script>""" % doc
+    return (f"<h2 class=gh>Usulan grafis AI ({len(items)}, belum disetujui)</h2>"
+            "<div class=t>Usulan tidak dirender. Centang yang disetujui, klik tombol, lalu pakai file hasil "
+            "unduhan sebagai storyboard dan jalankan ulang. Angka diambil dari VO, bukan dari AI. "
+            f"Semua usulan juga ada di {e(sugg['path'])}.</div>"
+            "<table class=gt><tr><th></th><th>Baris</th><th>Tipe / teks</th><th>Kata pemicu</th><th>Yakin</th>"
+            f"<th>Alasan</th></tr>{''.join(rows)}</table>"
+            "<button class=btn onclick='unduhStoryboard()'>Unduh storyboard dengan usulan tercentang</button>"
+            + js)
+
+
+def write_report(cfg, shots, usage_lines, total_cost, xml_path, extra=None, beats=None, graphics=None,
+                 suggestions=None):
     base = cfg["project"]["output_dir"]
     rows = []
     for i, s in enumerate(shots, 1):
@@ -165,7 +208,8 @@ img{{width:220px;max-height:200px;object-fit:cover;border-radius:6px;display:blo
 .opt{{font-size:11px;background:#33343c;padding:1px 6px;border-radius:9px;color:#b9b9c2}}
 .must{{font-size:11px;background:#4d1f2a;padding:1px 6px;border-radius:9px;color:#ffb3c0}}
 .ost{{font-weight:800;font-size:15px;color:#fff;margin:4px 0}} td.sb{{width:24%}}
-.gh{{font-size:16px;margin:22px 0 8px}} .gt{{margin-bottom:26px}}
+.gh{{font-size:16px;margin:22px 0 8px}} .btn{{background:#FF8A3D;color:#16171b;border:0;border-radius:8px;
+padding:8px 14px;font-weight:700;cursor:pointer;margin:-14px 0 26px}} .gt{{margin-bottom:26px}}
 img.gp{{width:150px;max-height:none;object-fit:contain;background:#55606a;border-radius:6px}}
 .gap{{color:#ff9f9f;font-weight:600}} .why{{color:#9fc3ff;font-size:12.5px}} th{{text-align:left;color:#9a9aa3;font-weight:600;padding:6px 8px}}
 </style></head><body>
@@ -175,6 +219,8 @@ img.gp{{width:150px;max-height:none;object-fit:contain;background:#55606a;border
 {{BODY}}</body></html>"""
     if extra is not None and beats is not None:
         top, table = _shorts_body(cfg, shots, extra, beats, base)
+        if suggestions is not None:
+            table = _suggest_body(suggestions) + table
         if graphics is not None:
             table = _graphics_body(graphics, base) + table
         doc = doc.replace("<div class=meta>", top + "<div class=meta>Mode Shorts &middot; ", 1).replace("{BODY}", table)

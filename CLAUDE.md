@@ -45,6 +45,7 @@ AI memilih momen klip per beat (`plan.json`) → XML + `laporan.html`.
 | `padanan.py` | padanan kata Shorts (notifikasi ≈ panggilan masuk ≈ pesan masuk, lagu ≈ musik, …) + grup tambahan `padanan:` di config; dipakai di prompt & skor kata kunci `shorts_planner.py` |
 | `grafis.py` | skema `graphic` storyboard (SPEC-grafis bagian 1 & 3): `TYPES` per fase, `validate`, `from_onscreen_text` (angka → `big_number`, lain → `pop_text`), `marker_text`, `apply_to_storyboard` (hanya kalau `graphics.enabled`), `schedule` (waktu + aturan bagian 2 → `graphics_plan.json`) |
 | `motion.py`, `grafik/*.html` | render grafis fase 1 (langkah 4): Chrome/Edge headless lewat DevTools (stdlib) → ProRes 4444 alpha `graphics/G01_<tipe>.mov` + PNG frame ke-6; area aman Shorts/panjang; frame diam diulang FFmpeg `tpad`; demo `python -m autocut_lib.motion --demo <dir> --size 1080x1920` |
+| `usulan.py` | usulan grafis AI (langkah 6, `graphics.ai_suggest`): pola VO dicari kode (`detect`), AI memilih + label/teks + `confidence`, angka & tipe dicek kode (`build`) → `storyboard.suggested.json` + bagian usulan di laporan (centang → unduh `storyboard.disetujui.json`); tidak dirender |
 | `subject.py` | posisi subjek 0–1 untuk shot terpilih (vision, cache `subjects.json`) |
 | `tests/regresi.py` | tes regresi (lihat di bawah) |
 
@@ -71,7 +72,7 @@ skor kata kunci Shorts (langkah 1 SPEC-grafis) · **v0.9.6** config `graphics` +
 `onscreen_text` (langkah 2; belum ada render) · **v0.9.7** jadwal grafis: waktu dari `trigger_word` + aturan durasi,
 kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render grafis fase 1 (big_number, counter,
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
-di laporan.html: tabel jadwal + pratinjau PNG (langkah 5).
+di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -126,7 +127,15 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5).
   **Terverifikasi di Premiere (Shorts itel uji): klip grafis V2 transparan dan posisinya pas.**
   Langkah 5 selesai (v0.9.9): bagian "Grafis (n dari m dipakai)" di laporan Shorts, di atas tabel beat: pratinjau
   frame ke-6, baris, tipe/teks, waktu + frame, kata pemicu (+ saat diucapkan), status + catatan + cek angka VO.
-  Usulan AI (bagian 8 poin 3) menyusul di langkah 6. Berikutnya langkah 6: usulan grafis oleh AI (`ai_suggest`).
+  Langkah 6 selesai (v0.9.10): `graphics.ai_suggest` (default mati) → AI (`ai.planner`) mengusulkan graphic untuk
+  baris TANPA `graphic` eksplisit. Kode menentukan kandidat dari pola VO (angka+satuan → big_number/counter di
+  hook untuk jam/menit/persen, 2 angka satuan sama → from_to, kekurangannya/minusnya/sayangnya → box); AI hanya
+  memilih dari kandidat + label/teks/kata pemicu/confidence (< 0,3 dibuang). **Angka selalu dari VO** (format
+  Indonesia), label AI dibuang angkanya, kata pemicu AI dipakai hanya kalau ada di VO baris itu. Hanya tipe fase 1
+  (compare_labels/bar_chart/chapter/source_card menyusul bersama render fase 2). Usulan tidak dirender:
+  `storyboard.suggested.json` (field `_usulan` diabaikan validasi) + tabel di laporan dengan centang dan tombol
+  unduh `storyboard.disetujui.json`. Mock provider: kandidat pertama, confidence 0,6.
+  Berikutnya langkah 7: `tests.json` + `data_ref`.
   - Catatan: file uji regresi memakai VO senyap (anullsrc) + footage sintetis; sinkron suara dicek di proyek asli.
   - Usulan ke user (menunggu keputusan): mode panjang pakai `grafik.json` (spesifikasi hanya punya storyboard);
     `shot_type` (bagian 7) di balik opsi default mati.

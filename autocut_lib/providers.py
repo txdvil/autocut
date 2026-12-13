@@ -211,6 +211,9 @@ class Mock(Provider):
             meta = prompt.split("META:", 1)[1].split("\n", 1)[0]
             x = 0.2 + (int(hashlib.md5(meta.encode()).hexdigest(), 16) % 61) / 100
             return json.dumps({"x": round(x, 2)})
+        if "TASK:GRAPHIC_SUGGEST" in prompt:
+            from .usulan import mock_answer
+            return mock_answer(prompt)
         if "TASK:PLAN_SHORTS" in prompt:
             beats = json.loads(prompt.split("BEATS_JSON:", 1)[1].split("\nEND_BEATS", 1)[0])
             cat = prompt.split("CATALOG:", 1)[1]
