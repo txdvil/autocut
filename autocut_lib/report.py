@@ -156,6 +156,21 @@ def _transitions_body(items):
     return f"<h2 class=gh>Transisi ({len(items)})</h2><table class=gt>{head}{''.join(rows)}</table>"
 
 
+def _sfx_body(rows):
+    """Bagian "Sound effect": semua SFX (transisi + grafis) dengan nada/energi VO dan alasannya."""
+    e = html.escape
+    if not rows:
+        return "<h2 class=gh>Sound effect</h2><div class=t>Tidak ada SFX yang cocok di folder aset.</div>"
+    tr = []
+    for r in rows:
+        en = "" if r.get("energy") is None else f" · energi {r['energy']:+.0f} dB"
+        tr.append(f"<tr><td>{_tc(r['at'])}</td><td>{e(r['for'])}</td><td>{e(r.get('tone') or '')}"
+                  f"<span class=t>{e(en)}</span></td><td>{e(os.path.basename(r['file']))}<br><span class=t>"
+                  f"{r['gain_db']:+.1f} dB</span></td><td><span class=t>{e(r['reason'])}</span></td></tr>")
+    head = "<tr><th>Puncak</th><th>Untuk</th><th>Nada VO</th><th>File</th><th>Alasan</th></tr>"
+    return f"<h2 class=gh>Sound effect ({len(rows)})</h2><table class=gt>{head}{''.join(tr)}</table>"
+
+
 def _suggest_body(sugg):
     """Usulan AI yang belum disetujui (SPEC-grafis bagian 5 & 8): centang lalu unduh storyboard baru."""
     import json
@@ -199,7 +214,7 @@ function unduhStoryboard() {
 
 
 def write_report(cfg, shots, usage_lines, total_cost, xml_path, extra=None, beats=None, graphics=None,
-                 suggestions=None, transitions=None):
+                 suggestions=None, transitions=None, sfx=None):
     base = cfg["project"]["output_dir"]
     rows = []
     for i, s in enumerate(shots, 1):
@@ -244,11 +259,14 @@ img.gp{{width:150px;max-height:none;object-fit:contain;background:#55606a;border
             table = _suggest_body(suggestions) + table
         if graphics is not None:
             table = _graphics_body(graphics, base) + table
+        if sfx is not None:
+            table = _sfx_body(sfx) + table
         if transitions is not None:
             table = _transitions_body(transitions) + table
         doc = doc.replace("<div class=meta>", top + "<div class=meta>Mode Shorts &middot; ", 1).replace("{BODY}", table)
     else:
-        trs = _transitions_body(transitions) if transitions is not None else ""
+        trs = (_transitions_body(transitions) if transitions is not None else "") + \
+            (_sfx_body(sfx) if sfx is not None else "")
         doc = doc.replace("{BODY}", f"{trs}<table>{''.join(rows)}</table>")
     path = out_path(cfg, "laporan.html")
     with open(path, "w", encoding="utf-8") as f:

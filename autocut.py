@@ -123,15 +123,17 @@ def main():
             sugg = _suggest_graphics(cfg, sb, sb_path, tr, _anchors, beats)
         gfx_all, gfx = _schedule_graphics(cfg, sb, tr, beats, _anchors, clipmap)
 
-    trans = None
+    trans = sfx_rows = None
     if (cfg.get("transitions") or {}).get("enabled"):
         trans = _plan_transitions(cfg, shots, beats, tr, sb, gfx_all, clipmap)
+    if (cfg.get("sfx") or {}).get("enabled") and (trans or gfx_all):
+        sfx_rows = _place_sfx(cfg, tr, trans, gfx_all)
 
     log("\n[5/5] Menulis XML untuk Premiere")
     xml_path = export(cfg, shots, clipmap, tr, beats, _extra if sb else None, graphics=gfx, transitions=trans)
     lines, total = providers.USAGE.report(cfg["prices"])
     rep = write_report(cfg, shots, lines, total, xml_path, _extra if sb else None, beats if sb else None,
-                       graphics=gfx_all, suggestions=sugg, transitions=trans)
+                       graphics=gfx_all, suggestions=sugg, transitions=trans, sfx=sfx_rows)
     _finish(cfg)
     log("\nSELESAI!")
     log(f"  XML     : {xml_path}")
@@ -166,13 +168,42 @@ def _plan_transitions(cfg, shots, beats, tr, sb, graphics, clipmap):
     w, h, _ = resolve_format(cfg, list(clipmap.values()))
     log("\n[+] Transisi")
     items = plan_transitions(cfg, shots, beats, tr, sb, graphics, h > w)
-    if items and (cfg.get("sfx") or {}).get("enabled"):
-        from autocut_lib.sfx import for_transitions
-        for_transitions(cfg, items)
+    _write_transitions(cfg, items)
+    return items
+
+
+def _write_transitions(cfg, items):
+    from autocut_lib.config import out_path
+    from autocut_lib.util import write_json
     write_json(out_path(cfg, "transitions_plan.json"),
                [{k: ({kk: vv for kk, vv in v.items() if kk != "info"} if k == "sfx" else v)
                  for k, v in x.items() if k != "asset"} for x in items])
-    return items
+
+
+def _place_sfx(cfg, tr, trans, graphics):
+    """Tahap 2-3 SFX: nada & energi VO, SFX transisi dan grafis. Hasil: sfx_plan.json."""
+    from autocut_lib import sfx
+    from autocut_lib.config import out_path
+    from autocut_lib.util import write_json
+    log("\n[+] Sound effect")
+    sfx.assess(cfg, tr, trans, graphics)
+    if trans:
+        sfx.for_transitions(cfg, trans)
+        _write_transitions(cfg, trans)
+    if graphics:
+        sfx.for_graphics(cfg, graphics)
+    rows = []
+    for x in trans or []:
+        if x.get("sfx"):
+            rows.append({"at": x["time"], "for": f"transisi {x['category']}", "tone": x.get("tone"),
+                         "energy": x.get("energy"), **{k: v for k, v in x["sfx"].items() if k != "info"}})
+    for g in graphics or []:
+        if g.get("sfx"):
+            rows.append({"at": g["sfx"]["key"], "for": f"{g['row']} {g['type']}", "tone": g.get("tone"),
+                         "energy": g.get("energy"), **{k: v for k, v in g["sfx"].items() if k != "info"}})
+    rows.sort(key=lambda r: r["at"])
+    write_json(out_path(cfg, "sfx_plan.json"), rows)
+    return rows
 
 
 def _schedule_graphics(cfg, sb, tr, beats, anchors, clipmap):

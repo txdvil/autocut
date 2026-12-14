@@ -404,7 +404,7 @@ def export(cfg, shots, clipmap, transcript, beats, extra=None, graphics=None, tr
             B.clipitem(a2, path, info, rin, rout, sin, audio=True)
         _sub(a2, "enabled", "TRUE")
         _sub(a2, "locked", "FALSE")
-    sfx_items = [x["sfx"] for x in transitions or [] if x.get("sfx")]
+    sfx_items = [x["sfx"] for x in list(transitions or []) + list(graphics or []) if x.get("sfx")]
     if sfx_items:
         first = len(audio.findall("track")) + 1
         n = sfx_tracks(B, audio, sfx_items)

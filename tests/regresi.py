@@ -33,8 +33,9 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
   7g. transisi (transitions.enabled): aset sintetis ber-alpha (glitch, light_leaks, shape + 1 tanpa alpha),
       profil tutupan, Shorts di batas baris (hook -> glitch), panjang di jeda VO dengan jarak minimal,
       track paling atas di XML, transitions_plan.json + laporan
-  7h. SFX transisi (sfx.enabled): aset sintetis (whoosh, glitch, meme yang tidak dipetakan, file > 8 dtk),
-      profil puncak, glitch -> SFX glitch, puncak SFX tepat di titik potong, track audio + Audio Levels
+  7h. SFX (sfx.enabled): aset sintetis (whoosh, glitch, pop, kecewa, meme yang tidak dipetakan, file > 8 dtk),
+      profil puncak, glitch -> SFX glitch, puncak SFX tepat di titik potong / momen kunci grafis, nada VO (mock:
+      kekurangan -> kecewa -> folder kecewa), track audio + Audio Levels, sfx_plan.json + laporan
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -498,7 +499,7 @@ def make_transition_assets():
 
 
 def make_sfx_assets():
-    d = os.path.join(WORK, "aset_sfx")
+    d = os.path.join(WORK, "aset_sfx3")
     if os.path.exists(os.path.join(d, "ok.txt")):
         return d
     shutil.rmtree(d, ignore_errors=True)
@@ -506,7 +507,10 @@ def make_sfx_assets():
             ("whoosh", "w2", "sin(2*PI*300*t)*exp(-((t-0.2)/0.1)^2)", 1.2),
             ("whoosh", "panjang", "0.3*sin(2*PI*200*t)", 12),
             ("glitch", "gl1", "(random(0)*2-1)*exp(-((t-0.1)/0.08)^2)", 0.4),
-            ("meme", "m1", "sin(2*PI*900*t)", 0.5)]
+            ("meme", "m1", "sin(2*PI*900*t)", 0.5),
+            ("pop", "p1", "sin(2*PI*1200*t)*exp(-((t-0.05)/0.03)^2)", 0.3),
+            ("pop", "p2", "sin(2*PI*1500*t)*exp(-((t-0.12)/0.05)^2)", 0.4),
+            ("kecewa", "k1", "sin(2*PI*(400-300*t)*t)*exp(-((t-0.3)/0.2)^2)", 0.9)]
     for sub, name, expr, dur in spec:
         os.makedirs(os.path.join(d, sub), exist_ok=True)
         subprocess.run([ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i", f"aevalsrc='{expr}':s=44100:d={dur}",
@@ -526,8 +530,16 @@ def sfx_check(fix):
     w1 = next((x for x in lib.get("whoosh", []) if x["name"] == "w1"), {})
     if abs(w1.get("peak", 0) - 0.4) > 0.03 or not w1.get("onset", 1) < 0.4 < w1.get("end", 0):
         errs.append(f"profil w1: {w1}")
+    sb = json.load(open(STORYBOARD, encoding="utf-8"))
+    for r in sb["storyboard"]:
+        if r["id"] == "S5":                  # transisi S5 (14,7 dtk): VO sekitarnya memuat "Kekurangannya"
+            r["transition"] = "shape"          # -> nada kecewa (mock) -> SFX dari folder kecewa
+            r["onscreen_text"] = ""
+    os.makedirs(os.path.join(WORK, "sfx"), exist_ok=True)
+    sbp = os.path.join(WORK, "sfx", "storyboard-sfx.json")
+    json.dump(sb, open(sbp, "w", encoding="utf-8"), ensure_ascii=False)
     out = run(ROOT, "short", os.path.join(WORK, "sfx", "short"), fix, transitions=make_transition_assets(), sfx=d,
-              graphics=True)
+              graphics=True, storyboard=sbp)
     plan = json.load(open(os.path.join(out, "transitions_plan.json"), encoding="utf-8"))
     if not plan or not all(x.get("sfx") for x in plan):
         errs.append(f"transisi tanpa SFX: {[(x['time'], bool(x.get('sfx'))) for x in plan]}")
@@ -544,13 +556,41 @@ def sfx_check(fix):
     xmls = [f for f in os.listdir(out) if f.lower().endswith(".xml")]
     atr = ET.parse(os.path.join(out, xmls[0])).getroot().find("sequence/media/audio").findall("track")
     sx = [c for t in atr[1:] for c in t.findall("clipitem")]
-    if len(sx) != len(plan) or any(c.find(".//effectid").text != "audiolevels" for c in sx):
-        errs.append(f"XML: {len(sx)} klip SFX, rencana {len(plan)}")
+    if any(c.find(".//effectid").text != "audiolevels" for c in sx):
+        errs.append("XML: klip SFX tanpa Audio Levels")
     if "SFX</th>" not in open(os.path.join(out, "laporan.html"), encoding="utf-8").read():
         errs.append("laporan tanpa kolom SFX")
+    # tahap 3: grafis
+    from autocut_lib.sfx import KEY
+    gp = json.load(open(os.path.join(out, "graphics_plan.json"), encoding="utf-8"))
+    rows = json.load(open(os.path.join(out, "sfx_plan.json"), encoding="utf-8"))
+    g_sfx = [r for r in rows if not r["for"].startswith("transisi")]
+    rendered = [g for g in gp if g["status"] != "dibatalkan" and g.get("file")]
+    if len(g_sfx) != len(rendered):
+        errs.append(f"SFX grafis {len(g_sfx)}, grafis dirender {len(rendered)}")
+    allp = {x["rel"]: x for v in sfxmod.load(d, {"pop", "kecewa", "whoosh", "glitch"}).values() for x in v}
+    for r in g_sfx:
+        row, tp = r["for"].split(" ", 1)
+        g = next(g for g in gp if g["row"] == row and g["type"] == tp)
+        if abs(r["key"] - (g["start"] + KEY.get(tp, 0.1))) > 0.002:
+            errs.append(f"{row}: momen kunci {r['key']} vs grafis {g['start']}")
+        p_ = allp[r["rel"]]
+        if abs(r["start"] - p_["onset"] + p_["peak"] - r["key"]) > 0.005:
+            errs.append(f"{row}: puncak SFX tidak di momen kunci")
+        if r["tone"] == "kecewa" and r["kind"] != "kecewa":
+            errs.append(f"{row}: nada kecewa tapi SFX {r['kind']}")
+        if r["tone"] != "kecewa" and r["kind"] not in ("pop", "click"):
+            errs.append(f"{row}: {tp} dapat {r['kind']}")
+    if not any(r["tone"] == "kecewa" for r in rows):
+        errs.append(f"tidak ada titik bernada kecewa (mock): {[(r['for'], r['tone']) for r in rows]}")
+    xsfx = sum(len(t.findall("clipitem")) for t in atr[1:])
+    if xsfx != len(rows):
+        errs.append(f"XML {xsfx} klip SFX, sfx_plan {len(rows)}")
+    if "Sound effect (" not in open(os.path.join(out, "laporan.html"), encoding="utf-8").read():
+        errs.append("laporan tanpa bagian Sound effect")
     for e in errs:
         print("  sfx: " + e)
-    print(f"  SFX transisi (profil, pilihan, puncak di potongan, XML, laporan): {'OK' if not errs else 'GAGAL'}")
+    print(f"  SFX transisi + grafis (profil, pilihan, puncak, nada VO, XML, laporan): {'OK' if not errs else 'GAGAL'}")
     return not errs
 
 
