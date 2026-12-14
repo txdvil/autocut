@@ -147,7 +147,7 @@ Durasi animasi masuk ditulis dalam detik. Angka diformat Indonesia (titik ribuan
 
 **`battery_hud`**: segmen uji baterai di video panjang. Referensi `refs/phonebuff_battery_hud.jpg`, `refs/phonebuff_results.jpg`, `refs/phonebuff_drain_chart.jpg`.
 - Bar atas: ikon dan nama aktivitas, timer kumulatif. Indikator baterai berwarna (hijau → kuning → merah) dengan persen di pojok.
-- Data dari `tests.json#battery.log`.
+- Data dari `tests.json#battery.log` (atau `data.log`): `[ {"activity":"Mulai","elapsed_sec":0,"percent":100}, {"activity":"Gaming","elapsed_sec":3600,"at_sec":2,"percent":72} ]`. `elapsed_sec` adalah waktu uji kumulatif; `at_sec` opsional menentukan kapan entri muncul relatif ke awal klip HUD (default `elapsed_sec`). Entri pertama tampil sejak awal. Untuk beberapa perangkat, isi `percent` dengan objek seperti `{"Ponsel A":72,"Ponsel B":66}` di setiap entri; pilih perangkat HUD lewat `data.device` (default perangkat pertama).
 - Grafik drain di akhir segmen sebagai `line_chart`, sumbu X = aktivitas, satu garis per perangkat.
 
 ## 4. Pipeline render

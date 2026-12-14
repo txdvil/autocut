@@ -1,0 +1,43 @@
+<!-- battery_hud: waktu tayang relatif klip (`at_sec` atau `elapsed_sec`) terpisah dari waktu pengujian. -->
+<style>
+#battery{box-sizing:border-box;width:100%;display:flex;align-items:center;gap:22px;padding:16px 24px;
+  background:rgba(12,14,18,.88);border-radius:14px;color:var(--ink);font:700 30px var(--text)}
+#battery .activity{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#battery .timer,#battery .level{font-variant-numeric:tabular-nums;white-space:nowrap}
+#battery .icon{color:var(--accent);width:28px;flex:none}
+#battery .meter{width:54px;height:23px;border:2px solid currentColor;border-radius:5px;padding:3px;box-sizing:border-box;flex:none}
+#battery .fill{height:100%;background:currentColor;border-radius:2px}
+</style>
+<script>
+const BASE = 30;
+const entries = DATA.log;
+const cue = e => e.at_sec ?? e.elapsed_sec;
+let activity, timer, level, meter, fill;
+function place() {
+  const w = SAFE.x1 - SAFE.x0;
+  Object.assign(zone.style, {left: SAFE.x0 + 'px', top: SAFE.y0 + 'px', width: w + 'px', height: '86px'});
+  g.style.width = '100%';
+  return {w, h: 86};
+}
+function setup() {
+  g.innerHTML = `<div id="battery"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M3 12h4l2-4 4 8 2-4h6"/></svg><span class="activity"></span><span class="timer"></span><span class="meter"><div class="fill"></div></span><span class="level"></span></div>`;
+  [activity, timer, level, meter, fill] = ['activity', 'timer', 'level', 'meter', 'fill'].map(k => g.querySelector('.' + k));
+  return {changes: entries.slice(1).map(e => Math.ceil(cue(e) * FPS - 1e-6))};
+}
+function render(t) {
+  let e = entries[0];
+  for (const next of entries) {
+    if (cue(next) > t + 1e-6) break;
+    e = next;
+  }
+  const multiple = typeof e.percent === 'object';
+  const device = multiple ? (DATA.device ?? Object.keys(e.percent)[0]) : '';
+  const pct = multiple ? e.percent[device] : e.percent;
+  activity.textContent = device ? `${e.activity} · ${device}` : e.activity;
+  const s = Math.floor(e.elapsed_sec);
+  timer.textContent = [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(x => String(x).padStart(2, '0')).join(':');
+  level.textContent = `${pct}%`;
+  meter.style.color = level.style.color = pct > 50 ? '#65e493' : pct > 20 ? '#ffd75e' : '#ff6b6b';
+  fill.style.width = `${pct}%`;
+}
+</script>

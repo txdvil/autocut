@@ -236,15 +236,16 @@ def zoom_keys(base, direction, sin, length_f, amount):
 
 def graphic_track(B, video, graphics, track_no, w, h):
     """Grafis (ProRes 4444 + alpha, seukuran sequence) di track `track_no` (1 = B-roll, default 2 = V2).
-    Grafis yang menetap (chapter/battery_hud video panjang) di track berikutnya supaya tidak bertumpuk.
-    Track kosong di antaranya dibuat supaya nomor track sesuai. Tanpa efek Motion/zoom."""
+    Grafis yang menetap (video panjang) dapat track sendiri per tipe di atasnya: chapter V3, battery_hud V4
+    (atau V3 kalau tidak ada chapter), supaya tidak bertumpuk. Track kosong di antaranya dibuat supaya nomor
+    track sesuai. Tanpa efek Motion/zoom."""
     tracks = video.findall("track")
-    need = track_no + (1 if any(g.get("persistent") for g in graphics) else 0)
-    while len(tracks) < need:
+    lanes = [t for t in ("chapter", "battery_hud") if any(g.get("persistent") and g["type"] == t for g in graphics)]
+    while len(tracks) < track_no + len(lanes):
         tr = _sub(video, "track")
         tracks.append(tr)
     for g in sorted(graphics, key=lambda x: x["start_frame"]):
-        tr = tracks[track_no if g.get("persistent") else track_no - 1]
+        tr = tracks[track_no + lanes.index(g["type"]) if g.get("persistent") else track_no - 1]
         n = g["end_frame"] - g["start_frame"]
         info = {"duration": n / B.fps, "width": w, "height": h, "has_video": True, "has_audio": False}
         ci = B.clipitem(tr, g["file"], info, g["start_frame"], g["end_frame"], 0, name=g["clip"])
@@ -325,7 +326,7 @@ def export(cfg, shots, clipmap, transcript, beats, extra=None, graphics=None):
         no = max(2, int((cfg.get("graphics") or {}).get("track") or 2))
         graphic_track(B, video, graphics, no, w, h)
         npers = sum(1 for g in graphics if g.get("persistent"))
-        log(f"    Grafis: {len(graphics) - npers} klip di V{no}" + (f", {npers} menetap di V{no + 1}" if npers else ""))
+        log(f"    Grafis: {len(graphics) - npers} klip di V{no}" + (f", {npers} menetap di track atasnya" if npers else ""))
 
     # ---- audio
     audio = _sub(media, "audio")

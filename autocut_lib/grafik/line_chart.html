@@ -1,0 +1,71 @@
+<!-- line_chart: data {log:[{activity, elapsed_sec, percent: {device: number} | number}]}. -->
+<style>
+#drain{width:30em;max-width:inherit;padding:.55em .7em;background:rgba(0,0,0,.75);border-radius:.3em;
+  color:var(--ink);font-family:var(--text)}
+#drain h2{margin:0 0 .55em;font-size:1em}
+#drain-plot{display:grid;grid-template-columns:1.75em minmax(0,1fr);align-items:center}
+.drain-ticks{position:relative;height:8em;color:var(--sub)}
+.drain-ticks span{position:absolute;right:.55em;transform:translateY(-50%);font-size:.42em}
+#drain svg{width:100%;height:8em;overflow:visible}
+.drain-grid{stroke:rgba(255,255,255,.24);vector-effect:non-scaling-stroke}
+.drain-series path{fill:none;stroke:currentColor;stroke-width:3;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.drain-series ellipse{fill:currentColor}
+.drain-activities{grid-column:2;display:grid;margin-top:.6em;color:var(--ink);align-items:start}
+.drain-activities span{font-size:.44em;line-height:1.2;padding:0 .22em;overflow-wrap:anywhere}
+.drain-legend{display:flex;justify-content:center;flex-wrap:wrap;gap:.45em .9em;margin-top:.8em;
+  font-size:.48em;line-height:1.2;overflow-wrap:anywhere}
+.drain-legend i{display:inline-block;width:.95em;border-top:.24em solid;border-radius:.1em;
+  vertical-align:middle;margin-right:.4em}
+.drain-empty{font-size:.55em;color:var(--sub)}
+</style>
+<script>
+const BASE = VERTICAL ? 38 : 44;
+const drainColors = ['var(--accent)', '#67CFFF', '#B9EA76', '#E7A0FF', '#FFE27A', '#75E9CE'];
+const drainAnimation = Math.min(0.15, 5 / FPS);
+function setup() {
+  const rows = Array.isArray(DATA.log) ? DATA.log.filter(row => row && typeof row === 'object') : [];
+  const devices = new Map();
+  rows.forEach((row, i) => {
+    const p = row.percent;
+    const entries = p && typeof p === 'object' && !Array.isArray(p) ? Object.entries(p) :
+      [[DATA.device || 'Perangkat', p]];
+    entries.forEach(([device, value]) => {
+      if (!Number.isFinite(value) || value < 0 || value > 100) return;
+      if (!devices.has(device)) devices.set(device, new Map());
+      devices.get(device).set(i, value);
+    });
+  });
+  const title = `<h2>${esc(DATA.title || 'Daya Baterai')}</h2>`;
+  if (!devices.size) {
+    g.innerHTML = `<section id="drain">${title}<div class="drain-empty">Tidak ada data baterai</div></section>`;
+    return {anim: drainAnimation, preview: 0};
+  }
+  const ticks = [100, 75, 50, 25, 0];
+  const x = i => (i + 0.5) / rows.length * 1000;
+  const lines = [], legend = [];
+  for (const [device, samples] of devices) {
+    const color = drainColors[lines.length % drainColors.length];
+    let d = '', dots = '', last = -2;
+    for (const [i, value] of samples) {
+      const y = 100 - value;
+      // Jangan sambungkan garis melintasi aktivitas yang tidak memiliki pengukuran.
+      d += `${i === last + 1 ? 'L' : 'M'}${x(i)} ${y} `;
+      dots += `<ellipse cx="${x(i)}" cy="${y}" rx="4" ry="1.15"/>`;
+      last = i;
+    }
+    lines.push(`<g class="drain-series" style="color:${color}"><path d="${d.trim()}"/>${dots}</g>`);
+    legend.push(`<span><i style="color:${color}"></i>${esc(device)}</span>`);
+  }
+  g.innerHTML = `<section id="drain">${title}<div id="drain-plot">` +
+    `<div class="drain-ticks">${ticks.map(v => `<span style="top:${100-v}%">${v}%</span>`).join('')}</div>` +
+    `<svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="Persentase baterai per aktivitas">` +
+    ticks.map(v => `<line class="drain-grid" x1="0" x2="1000" y1="${100-v}" y2="${100-v}"/>`).join('') +
+    `${lines.join('')}</svg><div class="drain-activities" style="grid-template-columns:repeat(${rows.length}, minmax(0,1fr))">` +
+    rows.map((row, i) => `<span>${esc(row.activity || `Aktivitas ${i + 1}`)}</span>`).join('') +
+    `</div></div><div class="drain-legend">${legend.join('')}</div></section>`;
+  return {anim: drainAnimation, preview: 0};
+}
+function render(t) {
+  g.style.opacity = easeOut(prog(t, 0, drainAnimation));
+}
+</script>

@@ -313,6 +313,10 @@ def render_one(br, item, w, h, fps, out, png, gcfg, ffmpeg):
         ex = min(total - moving, int(math.ceil(float(info.get("exit") or 0) * fps - 1e-6)))
         still = total - moving - ex
         frames = list(range(moving)) + list(range(total - ex, total))
+        changes = info.get("changes", [])
+        if changes:
+            frames = sorted(set(frames) | {i for i in changes if 0 <= i < total})
+            still = 0
         part = out + ".part.mov"
         vf = f"scale={w}:{h}:flags=lanczos,format=yuva444p10le"
         if still > 0:
@@ -322,10 +326,12 @@ def render_one(br, item, w, h, fps, out, png, gcfg, ffmpeg):
                "-vendor", "apl0", "-an", part]
         ff = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=_NO_WINDOW)
         try:
-            for i in frames:
+            for n, i in enumerate(frames):
                 br.eval(f"window.__seek({i / fps:.6f})", await_promise=True)
                 data = base64.b64decode(br.call("Page.captureScreenshot", {"format": "png"})["data"])
-                ff.stdin.write(data)
+                end = (frames[n + 1] if n + 1 < len(frames) else total) if changes else i + 1
+                for _ in range(i, end):
+                    ff.stdin.write(data)
                 if i == pv:
                     with open(png, "wb") as f:
                         f.write(data)
@@ -337,7 +343,7 @@ def render_one(br, item, w, h, fps, out, png, gcfg, ffmpeg):
         if ff.wait() != 0:
             raise MotionError("FFmpeg gagal membuat ProRes 4444: " + err.strip()[-500:])
         os.replace(part, out)
-        return moving
+        return len(frames) if changes else moving
     finally:
         if not gcfg.get("keep_html"):
             try:
@@ -404,6 +410,15 @@ DEMO = [
         {"name": "Redmi Note 17 Pro Max", "value": 1052340, "highlight": True}, {"name": "Poco X8", "value": 987000},
         {"name": "Galaxy A57", "value": 812450}]}, "dur": 3.0},
     {"type": "highlight", "data": {"x": 0.62, "y": 0.35, "r": 0.12, "label": "LAYAR *2,01 INCI*", "dim": 0.5}},
+    {"type": "battery_hud", "dur": 3.0, "data": {"log": [
+        {"activity": "Mulai", "elapsed_sec": 0, "percent": 100},
+        {"activity": "Gaming", "elapsed_sec": 3600, "at_sec": 1.0, "percent": 72},
+        {"activity": "YouTube", "elapsed_sec": 9000, "at_sec": 2.0, "percent": 18}]}},
+    {"type": "line_chart", "dur": 3.0, "data": {"title": "Daya baterai", "log": [
+        {"activity": "Mulai", "elapsed_sec": 0, "percent": {"Redmi": 100, "Poco": 100}},
+        {"activity": "Gaming", "elapsed_sec": 3600, "percent": {"Redmi": 82, "Poco": 76}},
+        {"activity": "YouTube", "elapsed_sec": 9000, "percent": {"Redmi": 61, "Poco": 50}},
+        {"activity": "Kamera", "elapsed_sec": 12600, "percent": {"Redmi": 44, "Poco": 29}}]}},
     {"type": "source_card", "data": {"image": "__demo__", "marks": [{"x": 0.1, "y": 0.42, "w": 0.5, "h": 0.08}],
                                      "stamp": "AccuBattery"}},
 ]

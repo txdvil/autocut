@@ -25,6 +25,9 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
       berikutnya, nomor bagian otomatis, spec_card di bawah, semua dirender dengan jumlah frame benar
   7d. fase 2 lainnya (render langsung, 1080x1920): compare_labels, bar_chart (data_ref -> bars), highlight,
       source_card (gambar dicari di folder storyboard) + validasi data yang salah
+  7e. fase 3 (pipeline, 1920x1080): chapter + battery_hud (data_ref tests.json#battery.log) + line_chart;
+      battery_hud menetap sampai akhir barisnya di track sendiri (V4, chapter V3), HUD hanya merender frame
+      yang berubah
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -406,6 +409,57 @@ def phase2_check(fix):
     return not errs
 
 
+def phase3_check(fix):
+    from autocut_lib import media
+    sb = json.load(open(STORYBOARD, encoding="utf-8"))
+    sb["sequence"] = {"width": 1920, "height": 1080}
+    log = [{"activity": "Mulai", "elapsed_sec": 0, "percent": {"itel": 100, "Pembanding": 100}},
+           {"activity": "Gaming", "elapsed_sec": 3600, "at_sec": 1.0, "percent": {"itel": 81, "Pembanding": 74}},
+           {"activity": "YouTube", "elapsed_sec": 7200, "at_sec": 2.0, "percent": {"itel": 60, "Pembanding": 49}}]
+    for r in sb["storyboard"]:
+        r["onscreen_text"] = ""
+        if r["id"] == "S1":
+            r["graphic"] = {"type": "chapter", "data": {"name": "Baterai"}}
+        if r["id"] == "S2":
+            r["graphic"] = {"type": "battery_hud", "data_ref": "tests.json#battery.log"}
+        if r["id"] == "S6":
+            r["graphic"] = {"type": "line_chart", "data_ref": "tests.json#battery.log",
+                            "data": {"title": "Daya baterai"}}
+    rd = os.path.join(WORK, "graphic_phase3")
+    os.makedirs(rd, exist_ok=True)
+    json.dump({"battery": {"log": log}}, open(os.path.join(rd, "tests.json"), "w", encoding="utf-8"))
+    sbp = os.path.join(rd, "storyboard-h.json")
+    json.dump(sb, open(sbp, "w", encoding="utf-8"), ensure_ascii=False)
+    out = run(ROOT, "short", os.path.join(rd, "run"), fix, graphics=True, storyboard=sbp)
+    plan = {x["row"]: x for x in json.load(open(os.path.join(out, "graphics_plan.json"), encoding="utf-8"))}
+    errs = []
+    ch, hud, lc = plan.get("S1", {}), plan.get("S2", {}), plan.get("S6", {})
+    if not (hud.get("persistent") and abs(hud["start"] + hud["dur"] - hud["row_end"]) < 0.05):
+        errs.append(f"battery_hud tidak menetap sampai akhir baris: {hud}")
+    if len(hud.get("data", {}).get("log", [])) != 3:
+        errs.append(f"battery_hud log dari tests.json: {hud.get('data')}")
+    if lc.get("status") == "dibatalkan" or lc.get("persistent"):
+        errs.append(f"line_chart: {lc.get('status')} {lc.get('note')}")
+    for x in (ch, hud, lc):
+        if not x.get("file") or not os.path.exists(x["file"]):
+            errs.append(f"{x.get('row')}: tidak dirender ({x.get('render_error')})")
+            continue
+        n = subprocess.run([media.ffprobe(), "-v", "error", "-count_frames", "-show_entries", "stream=nb_read_frames",
+                            "-of", "csv=p=0", x["file"]], capture_output=True, text=True).stdout.strip()
+        if int(n) != x["end_frame"] - x["start_frame"]:
+            errs.append(f"{x['clip']}: {n} frame, harusnya {x['end_frame'] - x['start_frame']}")
+    xmls = [f for f in os.listdir(out) if f.lower().endswith(".xml")]
+    trs = ET.parse(os.path.join(out, xmls[0])).getroot().find("sequence/media/video").findall("track")
+    names = [[c.findtext("name") for c in t.findall("clipitem")] for t in trs]
+    if len(trs) < 4 or names[2] != [ch.get("clip")] or names[3] != [hud.get("clip")] or \
+            lc.get("clip") not in names[1]:
+        errs.append(f"track XML: {names[1:]}")
+    for e in errs:
+        print("  fase 3: " + e)
+    print(f"  fase 3 (battery_hud V4 + chapter V3, line_chart): {'OK' if not errs else 'GAGAL'}")
+    return not errs
+
+
 def phase2b_check():
     from autocut_lib import grafis, media, motion
     rd = os.path.join(WORK, "graphic_phase2b")
@@ -634,6 +688,7 @@ def main():
             zoom_ok = suggest_check(fix) and zoom_ok
             zoom_ok = phase2_check(fix) and zoom_ok
             zoom_ok = phase2b_check() and zoom_ok
+            zoom_ok = phase3_check(fix) and zoom_ok
     finally:
         cleanup_ref(tmp)
         if not a.keep:

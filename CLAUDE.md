@@ -74,7 +74,7 @@ kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render gr
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
 di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7) · **v0.9.12** fase 2 bagian 1: `chapter` + `title_card`,
 `spec_card` (langkah 8a) · **v0.9.13** fase 2 lengkap: `compare_labels`, `bar_chart`, `highlight`,
-`source_card` (langkah 8b).
+`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart`.
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -155,7 +155,16 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   `source_card` (gambar dicari di folder storyboard/VO → `image_path`, zoom 1→1,08 sepanjang durasi = semua
   frame dirender, stabilo 35%, stamp). Validasi data tiap tipe. Template bisa `window.__ready_p` (tunggu gambar).
   `fit()` juga mengukur scrollWidth. Tes `phase2b_check` (render langsung). Belum dicek di Premiere: 8b.
-  Usulan AI untuk tipe fase 2 belum ada. Berikutnya fase 3 `battery_hud` (+ `line_chart`), lalu langkah 9 `shot_type`.
+  Usulan AI untuk tipe fase 2 belum ada.
+  Fase 3 selesai (v0.9.14): `battery_hud` (bar atas: ikon, aktivitas, timer kumulatif, meter hijau/kuning/merah
+  + persen) dan `line_chart` (grafik drain, sumbu X = aktivitas, satu garis per perangkat, warna aksen dulu).
+  Keduanya wajib `log` (`data.log` atau `data_ref` daftar, mis. `tests.json#battery.log`): `[{activity,
+  elapsed_sec, at_sec?, percent: angka | {perangkat: angka}}]`, divalidasi (naik berurutan, 0–100, perangkat
+  konsisten); `at_sec` = kapan entri tampil relatif awal klip HUD; `data.device` memilih perangkat HUD. HUD
+  render hanya frame yang berubah (`changes` dari `setup()`). Video panjang: `battery_hud` menetap sampai akhir
+  barisnya di track sendiri — chapter V3, battery_hud V4 (V3 kalau tak ada chapter). Kode template & tes unit
+  (`tests/test_battery_hud.py`, `tests/test_line_chart.py`) dibuat di luar sesi utama, dirapikan + `phase3_check`.
+  Belum dicek di Premiere: 8b & fase 3. Berikutnya langkah 9 `shot_type` (opsi default mati).
   - Catatan: file uji regresi memakai VO senyap (anullsrc) + footage sintetis; sinkron suara dicek di proyek asli.
   - Usulan ke user (menunggu keputusan): mode panjang pakai `grafik.json` (spesifikasi hanya punya storyboard);
     `shot_type` (bagian 7) di balik opsi default mati.

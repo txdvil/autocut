@@ -7,6 +7,7 @@ Satu baris storyboard punya nol atau satu `graphic`:
 Modul ini hanya memvalidasi dan menormalkan. Waktu muncul (langkah 3) dan render (langkah 4) menyusul.
 """
 import json
+import math
 import os
 import re
 
@@ -23,7 +24,8 @@ TYPES = {
     "chapter": (2, ["name"]),
     "highlight": (2, ["x", "y"]),
     "source_card": (2, ["image"]),
-    "battery_hud": (3, []),
+    "battery_hud": (3, ["log"]),
+    "line_chart": (3, ["log"]),
 }
 POSITIONS = ("top", "center", "bottom")
 COUNTER_FORMATS = ("number", "duration", "percent")
@@ -35,6 +37,38 @@ def _num01(v):
         return 0.0 <= float(v) <= 1.0
     except (TypeError, ValueError):
         return False
+
+
+def _finite_number(value):
+    return type(value) in (int, float) and abs(value) <= 2**53 and math.isfinite(value)
+
+
+def _battery_errors(tp, log):
+    minimum = 2 if tp == "line_chart" else 1
+    if not isinstance(log, list) or len(log) < minimum:
+        return f"{tp}.log perlu minimal {minimum} entri"
+    previous, previous_cue, devices = -1, -1, None
+    for i, entry in enumerate(log, 1):
+        if not isinstance(entry, dict):
+            return f"{tp}.log entri {i} harus objek"
+        activity, elapsed, percent = (entry.get(k) for k in ("activity", "elapsed_sec", "percent"))
+        if not isinstance(activity, str) or not activity.strip():
+            return f"{tp}.log entri {i}: activity wajib diisi"
+        if not _finite_number(elapsed) or elapsed < 0 or elapsed <= previous:
+            return f"{tp}.log entri {i}: elapsed_sec harus nonnegatif dan berurutan naik"
+        if tp == "battery_hud":
+            cue = entry.get("at_sec", elapsed)
+            if not _finite_number(cue) or cue < 0 or cue <= previous_cue:
+                return f"{tp}.log entri {i}: waktu tayang at_sec (default elapsed_sec) harus nonnegatif dan berurutan naik"
+            previous_cue = cue
+        entries = percent if isinstance(percent, dict) else {"": percent}
+        if (not entries or (isinstance(percent, dict) and any(not str(k).strip() for k in entries))
+                or any(not _finite_number(v) or not 0 <= v <= 100 for v in entries.values())):
+            return f"{tp}.log entri {i}: percent harus angka 0–100 atau objek perangkat berisi angka 0–100"
+        if devices is not None and entries.keys() != devices:
+            return f"{tp}.log entri {i}: daftar perangkat harus konsisten"
+        devices, previous = entries.keys(), elapsed
+    return None
 
 
 def validate(rid, g):
@@ -113,6 +147,13 @@ def validate(rid, g):
                 not isinstance(m, dict) or not all(_num01(m.get(k)) for k in ("x", "y", "w", "h"))
                 for m in data["marks"]):
             errs.append(f"{rid}: source_card.marks harus [{{x, y, w, h}}] 0-1 terhadap gambar")
+    if tp in ("battery_hud", "line_chart") and not ref and "log" in data:
+        error = _battery_errors(tp, data["log"])
+        if error:
+            errs.append(f"{rid}: {error}")
+        elif tp == "battery_hud" and isinstance(data["log"][0]["percent"], dict) and "device" in data:
+            if not isinstance(data["device"], str) or data["device"] not in data["log"][0]["percent"]:
+                errs.append(f"{rid}: battery_hud.device tidak ditemukan di log")
     out["data"] = data
     pos = g.get("position")
     if pos not in (None, ""):
@@ -222,7 +263,8 @@ def ref_to_data(tp, val, data):
     if isinstance(val, dict):
         return {**val, **data}
     if isinstance(val, list):
-        key = {"bar_chart": "bars", "spec_card": "lines", "compare_labels": "items"}.get(tp, "items")
+        key = {"bar_chart": "bars", "spec_card": "lines", "compare_labels": "items",
+               "battery_hud": "log", "line_chart": "log"}.get(tp, "items")
         return {key: val, **data}
     m = _HMM.match(str(val).strip()) if isinstance(val, str) else None
     if tp == "counter":
@@ -323,7 +365,7 @@ def graphic_numbers(g):
         text = f"{d.get('from', '')} {d.get('to', '')}"
     elif tp == "compare_labels":
         text = " ".join(str(x.get("value", "")) for x in d.get("items") or [] if isinstance(x, dict))
-    elif tp in ("bar_chart", "source_card", "highlight", "spec_card", "chapter"):
+    elif tp in ("bar_chart", "source_card", "highlight", "spec_card", "chapter", "battery_hud", "line_chart"):
         return []                        # angka benchmark/kartu tidak harus diucapkan di VO
     else:
         text = f"{d.get('text', '')} {d.get('label', '')}"
