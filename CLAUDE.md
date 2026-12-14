@@ -48,6 +48,7 @@ AI memilih momen klip per beat (`plan.json`) → XML + `laporan.html`.
 | `usulan.py` | usulan grafis AI (langkah 6, `graphics.ai_suggest`): pola VO dicari kode (`detect`), AI memilih + label/teks + `confidence`, angka & tipe dicek kode (`build`) → `storyboard.suggested.json` + bagian usulan di laporan (centang → unduh `storyboard.disetujui.json`); tidak dirender |
 | `shottype.py` | jenis shot per klip (`index.shot_type`, default mati): 10 tipe spesifikasi bagian 7 + `lainnya`, 1 panggilan vision per klip dari 3 thumbnail → `shot_type` di index.json; `wanted(teks shot)` mengenali nama tipe + kata Indonesia (mis. "luar ruangan" → outdoor) |
 | `transisi.py` | transisi video dari folder aset user (`transitions`, default mati): profil tutupan alpha per file (cache `_autocut_transisi.json` di folder aset), titik (Shorts: batas baris; panjang: akhir kalimat/jeda VO), jenis per aturan `categories`, file deterministik (bukan acak) |
+| `sfx.py` | sound effect dari folder aset (`sfx`, default mati): hanya subfolder yang dipetakan (`sfx.transitions`), profil bunyi (onset/puncak/akhir/peak dB, cache `_autocut_sfx.json`, file > 8 dtk dilewati), pilihan deterministik, puncak di titik potong, Audio Levels di XML |
 | `subject.py` | posisi subjek 0–1 untuk shot terpilih (vision, cache `subjects.json`) |
 | `tests/regresi.py` | tes regresi (lihat di bawah) |
 
@@ -76,7 +77,7 @@ kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render gr
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
 di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7) · **v0.9.12** fase 2 bagian 1: `chapter` + `title_card`,
 `spec_card` (langkah 8a) · **v0.9.13** fase 2 lengkap: `compare_labels`, `bar_chart`, `highlight`,
-`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1).
+`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -194,8 +195,13 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   durasi dekat target, nama. XML: track baru paling atas, scale isi-penuh. `transitions_plan.json` + bagian
   "Transisi" di laporan. Dicoba dengan 88 aset asli (pratinjau komposit: layar tertutup tepat di potongan).
   **Belum dicek di Premiere: transisi (qtrle/PNG alpha, scale), review dengan footage asli diminta user.**
-  Berikutnya tahap 2 (SFX transisi, profil SFX: durasi/puncak/attack) lalu tahap 3 (SFX grafis + nada VO oleh AI
-  + energi VO).
+  Tahap 2 selesai (v0.9.17): `sfx: {enabled, folder, level_db -12, transitions{jenis transisi: [subfolder SFX]}}`
+  (glitch→glitch/whoosh, shape→impact/whoosh, light_leaks & futuristic→riser/whoosh, film_burn→shutter/whoosh,
+  "*"→whoosh). File: jenis sesuai urutan peta, bentuk cocok jendela transisi (sebelum puncak ≈ bagian transisi
+  sebelum potongan), paling jarang dipakai, nama. Puncak SFX = titik potong. Volume = puncak file → level_db.
+  XML: track audio setelah VO (A2.., tanpa tumpang tindih), Audio Levels. Laporan: kolom SFX.
+  Dengan aset asli sekarang hanya whoosh (3 file). **Belum dicek di Premiere: Audio Levels dari XML.**
+  Berikutnya tahap 3 (SFX grafis + nada VO oleh AI + energi VO).
 - Teks layar otomatis: render video transparan (ProRes 4444/PNG alpha) di track atas + ekspor SRT; usulan field
   `text_style`: "pop" (oranye #FF8A3D, outline gelap, font Anton, membesar 0,2 dtk) | "counter" | "box".
   **Diperluas jadi fitur grafis: lihat `docs/autocut-spec/SPEC-grafis-autocut.md`** (field `graphic`, tipe grafis,

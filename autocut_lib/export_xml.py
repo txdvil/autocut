@@ -276,6 +276,43 @@ def transition_track(B, video, items, w, h):
     return len(video.findall("track"))
 
 
+def audio_level(ci, gain_db):
+    """Volume klip audio (Audio Levels, nilai linear: 1 = 0 dB)."""
+    flt = _sub(ci, "filter")
+    ef = _sub(flt, "effect")
+    _sub(ef, "name", "Audio Levels")
+    _sub(ef, "effectid", "audiolevels")
+    _sub(ef, "effectcategory", "audiolevels")
+    _sub(ef, "effecttype", "audiolevels")
+    _sub(ef, "mediatype", "audio")
+    p = _sub(ef, "parameter")
+    _sub(p, "parameterid", "level")
+    _sub(p, "name", "Level")
+    _sub(p, "valuemin", 0)
+    _sub(p, "valuemax", 3.98109)
+    _sub(p, "value", f"{10 ** (gain_db / 20):.5f}")
+
+
+def sfx_tracks(B, audio, items):
+    """SFX di track audio baru (sesedikit mungkin, tanpa tumpang tindih). Hasil: jumlah track."""
+    from .sfx import tracks
+    lanes = tracks(items)
+    for lane in lanes:
+        tr = _sub(audio, "track")
+        for s in lane:
+            i = s["info"]
+            info = {"duration": i["duration"], "has_video": False, "has_audio": True,
+                    "sample_rate": i.get("sample_rate", 48000), "channels": i.get("channels", 2)}
+            rin, rout = B.f(s["start"]), B.f(s["end"])
+            if rout <= rin:
+                continue
+            ci = B.clipitem(tr, s["file"], info, rin, rout, B.f(s["src_in"]), audio=True)
+            audio_level(ci, s["gain_db"])
+        _sub(tr, "enabled", "TRUE")
+        _sub(tr, "locked", "FALSE")
+    return len(lanes)
+
+
 def export(cfg, shots, clipmap, transcript, beats, extra=None, graphics=None, transitions=None):
     seq = cfg["sequence"]
     w, h, fps = resolve_format(cfg, list(clipmap.values()))
@@ -367,6 +404,11 @@ def export(cfg, shots, clipmap, transcript, beats, extra=None, graphics=None, tr
             B.clipitem(a2, path, info, rin, rout, sin, audio=True)
         _sub(a2, "enabled", "TRUE")
         _sub(a2, "locked", "FALSE")
+    sfx_items = [x["sfx"] for x in transitions or [] if x.get("sfx")]
+    if sfx_items:
+        first = len(audio.findall("track")) + 1
+        n = sfx_tracks(B, audio, sfx_items)
+        log(f"    SFX: {len(sfx_items)} klip di A{first}" + (f"-A{first + n - 1}" if n > 1 else ""))
 
     tc = _sub(sq, "timecode")
     _rate_el(tc, fps)

@@ -166,8 +166,12 @@ def _plan_transitions(cfg, shots, beats, tr, sb, graphics, clipmap):
     w, h, _ = resolve_format(cfg, list(clipmap.values()))
     log("\n[+] Transisi")
     items = plan_transitions(cfg, shots, beats, tr, sb, graphics, h > w)
+    if items and (cfg.get("sfx") or {}).get("enabled"):
+        from autocut_lib.sfx import for_transitions
+        for_transitions(cfg, items)
     write_json(out_path(cfg, "transitions_plan.json"),
-               [{k: v for k, v in x.items() if k != "asset"} for x in items])
+               [{k: ({kk: vv for kk, vv in v.items() if kk != "info"} if k == "sfx" else v)
+                 for k, v in x.items() if k != "asset"} for x in items])
     return items
 
 

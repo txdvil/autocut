@@ -149,8 +149,10 @@ def _transitions_body(items):
         rows.append(f"<tr><td>{_tc(x['time'])}<br><span class=t>{x['start']:.2f}–{x['end']:.2f} dtk</span></td>"
                     f"<td><b>{e(x.get('row') or '')}</b></td><td>{e(x['category'])}</td>"
                     f"<td>{e(os.path.basename(x['file']))}<br><span class=t>{e(cover)}</span></td>"
-                    f"<td><span class=t>{e(x['reason'])}</span></td></tr>")
-    head = "<tr><th>Titik potong</th><th>Baris</th><th>Jenis</th><th>File</th><th>Alasan</th></tr>"
+                    f"<td><span class=t>{e(x['reason'])}</span></td>"
+                    + (f"<td>{e(os.path.basename(x['sfx']['file']))}<br><span class=t>{x['sfx']['gain_db']:+.1f} dB · "
+                       f"{e(x['sfx']['reason'])}</span></td>" if x.get("sfx") else "<td></td>") + "</tr>")
+    head = "<tr><th>Titik potong</th><th>Baris</th><th>Jenis</th><th>File</th><th>Alasan</th><th>SFX</th></tr>"
     return f"<h2 class=gh>Transisi ({len(items)})</h2><table class=gt>{head}{''.join(rows)}</table>"
 
 

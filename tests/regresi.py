@@ -33,6 +33,8 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
   7g. transisi (transitions.enabled): aset sintetis ber-alpha (glitch, light_leaks, shape + 1 tanpa alpha),
       profil tutupan, Shorts di batas baris (hook -> glitch), panjang di jeda VO dengan jarak minimal,
       track paling atas di XML, transitions_plan.json + laporan
+  7h. SFX transisi (sfx.enabled): aset sintetis (whoosh, glitch, meme yang tidak dipetakan, file > 8 dtk),
+      profil puncak, glitch -> SFX glitch, puncak SFX tepat di titik potong, track audio + Audio Levels
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -120,7 +122,7 @@ def make_fixtures():
 
 
 def write_config(path, fix, footage, mode, out, zoom=False, graphics=False, suggest=False, shot_type=False,
-                 transitions=None):
+                 transitions=None, sfx=None):
     p = lambda x: x.replace("\\", "/")  # noqa: E731
     cfg = {
         "project": {"vo": p(os.path.join(fix, f"vo_{mode}.mp3")), "script": "", "footage_dirs": [p(footage)],
@@ -136,12 +138,14 @@ def write_config(path, fix, footage, mode, out, zoom=False, graphics=False, sugg
         cfg["index"] = {"shot_type": True}
     if transitions:
         cfg["transitions"] = {"enabled": True, "folder": p(transitions)}
+    if sfx:
+        cfg["sfx"] = {"enabled": True, "folder": p(sfx)}
     with open(path, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=1)   # JSON = YAML yang sah
 
 
 def run(code_dir, mode, run_dir, fix, zoom=False, graphics=False, storyboard=STORYBOARD, suggest=False,
-        shot_type=False, transitions=None):
+        shot_type=False, transitions=None, sfx=None):
     """Jalankan autocut.py dari code_dir. Footage disalin per run supaya cache index tidak terbagi."""
     shutil.rmtree(run_dir, ignore_errors=True)
     footage = os.path.join(run_dir, "footage")
@@ -149,7 +153,7 @@ def run(code_dir, mode, run_dir, fix, zoom=False, graphics=False, storyboard=STO
     out = os.path.join(run_dir, "out")
     os.makedirs(out)
     cfg = os.path.join(run_dir, "config.yaml")
-    write_config(cfg, fix, footage, mode, out, zoom, graphics, suggest, shot_type, transitions)
+    write_config(cfg, fix, footage, mode, out, zoom, graphics, suggest, shot_type, transitions, sfx)
     cmd = [sys.executable, os.path.join(code_dir, "autocut.py"), "-c", cfg]
     if mode == "short":
         cmd += ["--storyboard", storyboard]
@@ -493,6 +497,63 @@ def make_transition_assets():
     return d
 
 
+def make_sfx_assets():
+    d = os.path.join(WORK, "aset_sfx")
+    if os.path.exists(os.path.join(d, "ok.txt")):
+        return d
+    shutil.rmtree(d, ignore_errors=True)
+    spec = [("whoosh", "w1", "sin(2*PI*600*t)*exp(-((t-0.4)/0.12)^2)", 0.8),
+            ("whoosh", "w2", "sin(2*PI*300*t)*exp(-((t-0.2)/0.1)^2)", 1.2),
+            ("whoosh", "panjang", "0.3*sin(2*PI*200*t)", 12),
+            ("glitch", "gl1", "(random(0)*2-1)*exp(-((t-0.1)/0.08)^2)", 0.4),
+            ("meme", "m1", "sin(2*PI*900*t)", 0.5)]
+    for sub, name, expr, dur in spec:
+        os.makedirs(os.path.join(d, sub), exist_ok=True)
+        subprocess.run([ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i", f"aevalsrc='{expr}':s=44100:d={dur}",
+                        os.path.join(d, sub, name + ".wav")], check=True)
+    open(os.path.join(d, "ok.txt"), "w").write("ok")
+    return d
+
+
+def sfx_check(fix):
+    from autocut_lib import sfx as sfxmod
+    errs = []
+    d = make_sfx_assets()
+    lib = sfxmod.load(d, {"whoosh", "glitch"}, force=True)
+    names = {k: sorted(x["name"] for x in v) for k, v in lib.items()}
+    if names != {"glitch": ["gl1"], "whoosh": ["w1", "w2"]}:
+        errs.append(f"pustaka SFX: {names}")
+    w1 = next((x for x in lib.get("whoosh", []) if x["name"] == "w1"), {})
+    if abs(w1.get("peak", 0) - 0.4) > 0.03 or not w1.get("onset", 1) < 0.4 < w1.get("end", 0):
+        errs.append(f"profil w1: {w1}")
+    out = run(ROOT, "short", os.path.join(WORK, "sfx", "short"), fix, transitions=make_transition_assets(), sfx=d,
+              graphics=True)
+    plan = json.load(open(os.path.join(out, "transitions_plan.json"), encoding="utf-8"))
+    if not plan or not all(x.get("sfx") for x in plan):
+        errs.append(f"transisi tanpa SFX: {[(x['time'], bool(x.get('sfx'))) for x in plan]}")
+    for x in plan:
+        s = x.get("sfx") or {}
+        if "meme" in s.get("rel", ""):
+            errs.append("SFX meme dipakai")
+        if x["category"] == "glitch" and s.get("kind") != "glitch":
+            errs.append(f"glitch {x['time']} dapat {s.get('kind')}")
+        prof = lib.get(s.get("kind"), [])
+        p = next((q for q in prof if q["rel"] == s.get("rel")), None)
+        if p and abs((s["start"] - p["onset"] + p["peak"]) - x["time"]) > 0.005:
+            errs.append(f"puncak SFX tidak di titik potong {x['time']}: {s}")
+    xmls = [f for f in os.listdir(out) if f.lower().endswith(".xml")]
+    atr = ET.parse(os.path.join(out, xmls[0])).getroot().find("sequence/media/audio").findall("track")
+    sx = [c for t in atr[1:] for c in t.findall("clipitem")]
+    if len(sx) != len(plan) or any(c.find(".//effectid").text != "audiolevels" for c in sx):
+        errs.append(f"XML: {len(sx)} klip SFX, rencana {len(plan)}")
+    if "SFX</th>" not in open(os.path.join(out, "laporan.html"), encoding="utf-8").read():
+        errs.append("laporan tanpa kolom SFX")
+    for e in errs:
+        print("  sfx: " + e)
+    print(f"  SFX transisi (profil, pilihan, puncak di potongan, XML, laporan): {'OK' if not errs else 'GAGAL'}")
+    return not errs
+
+
 def transitions_check(fix):
     from autocut_lib import transisi
     errs = []
@@ -816,6 +877,7 @@ def main():
             zoom_ok = phase3_check(fix) and zoom_ok
             zoom_ok = shot_type_check(fix) and zoom_ok
             zoom_ok = transitions_check(fix) and zoom_ok
+            zoom_ok = sfx_check(fix) and zoom_ok
     finally:
         cleanup_ref(tmp)
         if not a.keep:

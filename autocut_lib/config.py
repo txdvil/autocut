@@ -55,6 +55,10 @@ DEFAULTS = {
         "enabled": False,        # transisi video dari folder aset (lihat autocut_lib/transisi.py)
         "folder": "",            # mis. D:/Video 2026/1 Template Utama Full Review/Aset/transisi
     },
+    "sfx": {
+        "enabled": False,        # sound effect dari folder aset (lihat autocut_lib/sfx.py)
+        "folder": "",            # mis. D:/Video 2026/1 Template Utama Full Review/Aset/sfx
+    },
     "transcribe": {
         "engine": "local",          # local | openai | json
         "model": "medium",
@@ -206,6 +210,8 @@ def load_config(path, need_project=True):
         t["json_path"] = resolve(t["json_path"])
     if (cfg.get("transitions") or {}).get("folder"):
         cfg["transitions"]["folder"] = resolve(cfg["transitions"]["folder"])
+    if (cfg.get("sfx") or {}).get("folder"):
+        cfg["sfx"]["folder"] = resolve(cfg["sfx"]["folder"])
     os.makedirs(p["output_dir"], exist_ok=True)
 
     s = cfg["sequence"]
