@@ -195,8 +195,15 @@ def measure(path):
             "end": round((loud[-1] + 1) * WIN, 3), "peak_db": round(peak_db, 1)}
 
 
+def kinds_of(sub, wanted):
+    """Jenis yang dilayani subfolder: namanya sama, atau MENGANDUNG nama jenis (mis. `popclicktick` -> pop,
+    click, tick; `whoosh pack` -> whoosh)."""
+    name = sub.lower()
+    return [k for k in sorted(wanted) if k and (k == name or k in name)]
+
+
 def load(folder, wanted_dirs, force=False):
-    """{subfolder: [profil]} hanya untuk subfolder di `wanted_dirs`."""
+    """{jenis: [profil]} hanya untuk subfolder yang melayani jenis di `wanted_dirs` (lihat kinds_of)."""
     if not folder or not os.path.isdir(folder):
         raise SystemExit(f"[X] Folder SFX tidak ditemukan: {folder}")
     cache_path = os.path.join(folder, CACHE)
@@ -204,7 +211,8 @@ def load(folder, wanted_dirs, force=False):
     out, measured = {}, 0
     for sub in sorted(os.listdir(folder)):
         d = os.path.join(folder, sub)
-        if sub not in wanted_dirs or not os.path.isdir(d):
+        kinds = kinds_of(sub, wanted_dirs)
+        if not kinds or not os.path.isdir(d):
             continue
         for dp, _, files in os.walk(d):
             for fn in sorted(files):
@@ -225,8 +233,9 @@ def load(folder, wanted_dirs, force=False):
                     continue
                 if c["duration"] > 8:
                     continue                     # kompilasi / musik, bukan satu SFX
-                out.setdefault(sub, []).append({**c, "kind": sub, "rel": rel, "path": path,
-                                                "name": os.path.splitext(fn)[0]})
+                for k in kinds:
+                    out.setdefault(k, []).append({**c, "kind": k, "rel": rel, "path": path,
+                                                  "name": os.path.splitext(fn)[0]})
     for rel in [k for k in cache if not os.path.exists(os.path.join(folder, k))]:
         del cache[rel]
     if measured:

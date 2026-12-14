@@ -523,6 +523,9 @@ def sfx_check(fix):
     from autocut_lib import sfx as sfxmod
     errs = []
     d = make_sfx_assets()
+    if sfxmod.kinds_of("popclicktick", {"pop", "click", "tick", "whoosh"}) != ["click", "pop", "tick"] or \
+            sfxmod.kinds_of("230 mixed sound effcts", set(sfxmod.DEFAULTS["graphics"]["pop_text"]) | {"whoosh"}):
+        errs.append("nama subfolder gabungan (popclicktick) tidak dikenali / pack lain ikut terpakai")
     lib = sfxmod.load(d, {"whoosh", "glitch"}, force=True)
     names = {k: sorted(x["name"] for x in v) for k, v in lib.items()}
     if names != {"glitch": ["gl1"], "whoosh": ["w1", "w2"]}:

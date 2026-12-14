@@ -77,7 +77,7 @@ kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render gr
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
 di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7) · **v0.9.12** fase 2 bagian 1: `chapter` + `title_card`,
 `spec_card` (langkah 8a) · **v0.9.13** fase 2 lengkap: `compare_labels`, `bar_chart`, `highlight`,
-`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3).
+`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -210,7 +210,8 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   `sfx.tone_folders` (kecewa→`kecewa\`, lucu→`lucu\`, kagum→`kagum\`) didahulukan kalau folder ada; volume
   `TONE_DB` (antusias +2 … netral −2). Energi VO: RMS VO ±0,5 dtk vs median (−3..+2 dB). `sfx_plan.json` +
   bagian "Sound effect" di laporan. Grafis hanya ada di mode Shorts (storyboard). Aset asli user: baru whoosh,
-  jadi grafis belum dapat bunyi sampai subfolder pop/click/tick/... diisi. **Belum dicek di Premiere.**
+  user lalu menambah `sfx\popclicktick\` (8 Bubble_button 0,2–0,3 dtk + 2 rangkaian pop/click): v0.9.19 membuat
+  subfolder yang NAMANYA MENGANDUNG nama jenis ikut melayani jenis itu (`sfx.kinds_of`). **Belum dicek di Premiere.**
 - Teks layar otomatis: render video transparan (ProRes 4444/PNG alpha) di track atas + ekspor SRT; usulan field
   `text_style`: "pop" (oranye #FF8A3D, outline gelap, font Anton, membesar 0,2 dtk) | "counter" | "box".
   **Diperluas jadi fitur grafis: lihat `docs/autocut-spec/SPEC-grafis-autocut.md`** (field `graphic`, tipe grafis,
