@@ -46,6 +46,7 @@ AI memilih momen klip per beat (`plan.json`) → XML + `laporan.html`.
 | `grafis.py` | skema `graphic` storyboard (SPEC-grafis bagian 1 & 3): `TYPES` per fase, `validate`, `from_onscreen_text` (angka → `big_number`, lain → `pop_text`), `marker_text`, `apply_to_storyboard` (hanya kalau `graphics.enabled`), `schedule` (waktu + aturan bagian 2 → `graphics_plan.json`) |
 | `motion.py`, `grafik/*.html` | render grafis fase 1 (langkah 4): Chrome/Edge headless lewat DevTools (stdlib) → ProRes 4444 alpha `graphics/G01_<tipe>.mov` + PNG frame ke-6; area aman Shorts/panjang; frame diam diulang FFmpeg `loop`, animasi keluar (`exit`) dirender di akhir; demo `python -m autocut_lib.motion --demo <dir> --size 1080x1920` |
 | `usulan.py` | usulan grafis AI (langkah 6, `graphics.ai_suggest`): pola VO dicari kode (`detect`), AI memilih + label/teks + `confidence`, angka & tipe dicek kode (`build`) → `storyboard.suggested.json` + bagian usulan di laporan (centang → unduh `storyboard.disetujui.json`); tidak dirender |
+| `shottype.py` | jenis shot per klip (`index.shot_type`, default mati): 10 tipe spesifikasi bagian 7 + `lainnya`, 1 panggilan vision per klip dari 3 thumbnail → `shot_type` di index.json; `wanted(teks shot)` mengenali nama tipe + kata Indonesia (mis. "luar ruangan" → outdoor) |
 | `subject.py` | posisi subjek 0–1 untuk shot terpilih (vision, cache `subjects.json`) |
 | `tests/regresi.py` | tes regresi (lihat di bawah) |
 
@@ -74,7 +75,7 @@ kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render gr
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
 di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7) · **v0.9.12** fase 2 bagian 1: `chapter` + `title_card`,
 `spec_card` (langkah 8a) · **v0.9.13** fase 2 lengkap: `compare_labels`, `bar_chart`, `highlight`,
-`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart`.
+`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -164,7 +165,13 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   render hanya frame yang berubah (`changes` dari `setup()`). Video panjang: `battery_hud` menetap sampai akhir
   barisnya di track sendiri — chapter V3, battery_hud V4 (V3 kalau tak ada chapter). Kode template & tes unit
   (`tests/test_battery_hud.py`, `tests/test_line_chart.py`) dibuat di luar sesi utama, dirapikan + `phase3_check`.
-  Belum dicek di Premiere: 8b & fase 3. Berikutnya langkah 9 `shot_type` (opsi default mati).
+  Belum dicek di Premiere: 8b & fase 3.
+  Langkah 9 selesai (v0.9.15): `index.shot_type` (default mati). Klip tanpa `shot_type` diklasifikasi saat index
+  (klip lama tidak di-caption ulang). Hanya mode Shorts yang memakai: katalog `# C1 | … | tipe: x`, skor
+  pembagian klip +0,5 kalau tipe klip ada di `wanted(shot)`, MISSING menambah "jenis shot belum ada di katalog"
+  + field `shot_type`. planner.py tidak disentuh. Tes `shot_type_check` (on vs off).
+  **Seluruh urutan SPEC-grafis bagian 10 selesai.** Sisa: usulan AI tipe fase 2/3, opsi grafis & shot_type di UI
+  aplikasi browser, sumber grafis mode panjang (`grafik.json`, menunggu keputusan user).
   - Catatan: file uji regresi memakai VO senyap (anullsrc) + footage sintetis; sinkron suara dicek di proyek asli.
   - Usulan ke user (menunggu keputusan): mode panjang pakai `grafik.json` (spesifikasi hanya punya storyboard);
     `shot_type` (bagian 7) di balik opsi default mati.

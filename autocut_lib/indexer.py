@@ -248,4 +248,9 @@ def _index_folder(cfg, root, force, state):
                     log(f"      {done}/{len(need)}")
                     write_json(idx_path, index)
         write_json(idx_path, index)
+
+    # jenis shot per klip (opsi, default mati) - 1 panggilan vision per klip, disimpan di index.json
+    if cfg["index"].get("shot_type"):
+        from .shottype import classify
+        classify(cfg, clips, idx_path, index, state)
     return clips

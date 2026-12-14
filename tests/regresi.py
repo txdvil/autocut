@@ -28,6 +28,8 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
   7e. fase 3 (pipeline, 1920x1080): chapter + battery_hud (data_ref tests.json#battery.log) + line_chart;
       battery_hud menetap sampai akhir barisnya di track sendiri (V4, chapter V3), HUD hanya merender frame
       yang berubah
+  7f. shot_type (index.shot_type): jenis shot per klip di index.json, tipe di katalog, skor +0,5 kalau tipe
+      klip = tipe di kolom shot (dibandingkan dengan run tanpa shot_type), MISSING menyebut tipe yang tidak ada
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -114,7 +116,7 @@ def make_fixtures():
     return base
 
 
-def write_config(path, fix, footage, mode, out, zoom=False, graphics=False, suggest=False):
+def write_config(path, fix, footage, mode, out, zoom=False, graphics=False, suggest=False, shot_type=False):
     p = lambda x: x.replace("\\", "/")  # noqa: E731
     cfg = {
         "project": {"vo": p(os.path.join(fix, f"vo_{mode}.mp3")), "script": "", "footage_dirs": [p(footage)],
@@ -126,11 +128,14 @@ def write_config(path, fix, footage, mode, out, zoom=False, graphics=False, sugg
         cfg["zoom"] = {"enabled": True, "ratio": 0.5}
     if graphics:
         cfg["graphics"] = {"enabled": True, "ai_suggest": suggest}
+    if shot_type:
+        cfg["index"] = {"shot_type": True}
     with open(path, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=1)   # JSON = YAML yang sah
 
 
-def run(code_dir, mode, run_dir, fix, zoom=False, graphics=False, storyboard=STORYBOARD, suggest=False):
+def run(code_dir, mode, run_dir, fix, zoom=False, graphics=False, storyboard=STORYBOARD, suggest=False,
+        shot_type=False):
     """Jalankan autocut.py dari code_dir. Footage disalin per run supaya cache index tidak terbagi."""
     shutil.rmtree(run_dir, ignore_errors=True)
     footage = os.path.join(run_dir, "footage")
@@ -138,7 +143,7 @@ def run(code_dir, mode, run_dir, fix, zoom=False, graphics=False, storyboard=STO
     out = os.path.join(run_dir, "out")
     os.makedirs(out)
     cfg = os.path.join(run_dir, "config.yaml")
-    write_config(cfg, fix, footage, mode, out, zoom, graphics, suggest)
+    write_config(cfg, fix, footage, mode, out, zoom, graphics, suggest, shot_type)
     cmd = [sys.executable, os.path.join(code_dir, "autocut.py"), "-c", cfg]
     if mode == "short":
         cmd += ["--storyboard", storyboard]
@@ -460,6 +465,45 @@ def phase3_check(fix):
     return not errs
 
 
+def shot_type_check(fix):
+    sb = json.load(open(STORYBOARD, encoding="utf-8"))
+    for r in sb["storyboard"]:
+        if r["id"] == "S7":
+            r["shot"] = "top_down_desk: " + r["shot"]
+    rd = os.path.join(WORK, "shot_type")
+    os.makedirs(rd, exist_ok=True)
+    sbp = os.path.join(rd, "storyboard-st.json")
+    json.dump(sb, open(sbp, "w", encoding="utf-8"), ensure_ascii=False)
+    errs = []
+    on = run(ROOT, "short", os.path.join(rd, "on"), fix, storyboard=sbp, shot_type=True)
+    off = run(ROOT, "short", os.path.join(rd, "off"), fix, storyboard=sbp)
+    idx = json.load(open(os.path.join(rd, "on", "footage", "_autocut_index", "index.json"), encoding="utf-8"))
+    st = {os.path.basename(k).split(" ")[0]: c.get("shot_type") for k, c in idx["clips"].items()}
+    if st.get("P1081070") != "top_down_desk" or st.get("P1081026") != "macro_detail" or None in st.values():
+        errs.append(f"index.json shot_type: {st}")
+    idx_off = json.load(open(os.path.join(rd, "off", "footage", "_autocut_index", "index.json"), encoding="utf-8"))
+    if any("shot_type" in c for c in idx_off["clips"].values()):
+        errs.append("opsi mati tapi index.json punya shot_type")
+    p_on = json.load(open(os.path.join(on, "plan.json"), encoding="utf-8"))
+    p_off = json.load(open(os.path.join(off, "plan.json"), encoding="utf-8"))
+    cid = next(k for k, c in p_on["clips"].items() if os.path.basename(c["path"]).startswith("P1081070"))
+    f_on = p_on["allocation"]["fit"].get(f"S7|{cid}")
+    f_off = p_off["allocation"]["fit"].get(f"S7|{cid}")
+    if f_on is None or f_off is None or abs(f_on - f_off - 0.5) > 1e-6:
+        errs.append(f"skor S7|{cid}: dengan shot_type {f_on}, tanpa {f_off} (harus +0,5)")
+    if p_on["clips"][cid].get("shot_type") != "top_down_desk":
+        errs.append("plan.json clips tanpa shot_type")
+    s6 = next((m for m in p_on["missing"] if m["storyboard"] == "S6"), {})
+    if s6.get("shot_type") != ["outdoor"] or "outdoor" not in s6.get("need", ""):
+        errs.append(f"MISSING S6 tidak menyebut outdoor: {s6}")
+    if any("jenis shot" in m.get("need", "") for m in p_off["missing"]):
+        errs.append("opsi mati tapi MISSING menyebut jenis shot")
+    for e in errs:
+        print("  shot_type: " + e)
+    print(f"  shot_type (index, katalog, skor +0,5, MISSING): {'OK' if not errs else 'GAGAL'}")
+    return not errs
+
+
 def phase2b_check():
     from autocut_lib import grafis, media, motion
     rd = os.path.join(WORK, "graphic_phase2b")
@@ -689,6 +733,7 @@ def main():
             zoom_ok = phase2_check(fix) and zoom_ok
             zoom_ok = phase2b_check() and zoom_ok
             zoom_ok = phase3_check(fix) and zoom_ok
+            zoom_ok = shot_type_check(fix) and zoom_ok
     finally:
         cleanup_ref(tmp)
         if not a.keep:

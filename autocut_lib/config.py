@@ -65,6 +65,7 @@ DEFAULTS = {
         "workers": 4,
         "skip_head": 0.3,
         "usability": True,       # ukur goyang/blur & pilih detik yang layak pakai
+        "shot_type": False,      # jenis shot per klip (top_down_desk, outdoor, ...) untuk mode Shorts
         "extensions": [".mp4", ".mov", ".m4v", ".mxf", ".mkv", ".avi", ".mts"],
     },
     "ai": {

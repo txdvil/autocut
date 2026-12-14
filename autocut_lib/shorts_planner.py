@@ -81,7 +81,7 @@ def _catalog_text(moments, clipmap):
         c = clipmap[m["clip"]]
         if m["clip"] != last:
             lines.append(f"# {m['clip']} | {os.path.basename(c.get('path', ''))} | {ORIENT_NAME.get(c.get('orient', 'h'))} | "
-                         f"{c['duration']:.1f} dtk")
+                         f"{c['duration']:.1f} dtk" + (f" | tipe: {c['shot_type']}" if c.get("shot_type") else ""))
             last = m["clip"]
         tags = []
         if m.get("moving") is True:
@@ -271,9 +271,16 @@ def plan_shorts(cfg, beats, index, sb):
         want = row_kw[r]
         return max((len(want & k) / len(want) for k in clip_kw.get(cid, [])), default=0.0) if want else 0.0
 
+    # jenis shot (opsi index.shot_type): +0,5 kalau tipe klip = tipe yang diminta kolom shot
+    use_st = bool(cfg["index"].get("shot_type"))
+    if use_st:
+        from .shottype import wanted
+        row_st = {r: wanted(row_info[r]["shot"]) for r in row_beats}
+
     fit = {}
     for (r, cid), a in ai_fit.items():
-        fit[(r, cid)] = round(a + (0.5 if ai_rows.get(cid) == r else 0.0) + 0.5 * kw_sim(r, cid), 3)
+        fit[(r, cid)] = round(a + (0.5 if ai_rows.get(cid) == r else 0.0) + 0.5 * kw_sim(r, cid)
+                              + (0.5 if use_st and clipmap[cid].get("shot_type") in row_st[r] else 0.0), 3)
     fit_clips = sorted({cid for _, cid in fit}, key=lambda c: int(c[1:]) if c[1:].isdigit() else 0)
     home = {}
     for cid in fit_clips:
@@ -493,6 +500,13 @@ def plan_shorts(cfg, beats, index, sb):
             row = next(b for b in beats if b["storyboard"] == it["storyboard"])
             it["need"] = (f"{n} angle/klip LAIN untuk shot ini (klip yang ada sudah dipakai/diperpanjang maks 4 dtk "
                           f"dan tidak ada bagian lain yang cocok): {row['shot']}")
+        if use_st:
+            have = {c.get("shot_type") for c in clipmap.values()}
+            lack = [t for t in row_st.get(it["storyboard"], []) if t not in have]
+            if lack:
+                from .shottype import label as st_label
+                it["shot_type"] = lack
+                it["need"] += " | jenis shot belum ada di katalog: " + ", ".join(st_label(t) for t in lack)
         if it["lent"]:
             it["note"] = ("Klip yang juga cocok sudah dipakai baris yang lebih cocok: "
                           + ", ".join(f"{x['clip']} -> {x['row']}" for x in it["lent"]))
