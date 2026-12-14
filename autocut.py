@@ -123,11 +123,15 @@ def main():
             sugg = _suggest_graphics(cfg, sb, sb_path, tr, _anchors, beats)
         gfx_all, gfx = _schedule_graphics(cfg, sb, tr, beats, _anchors, clipmap)
 
+    trans = None
+    if (cfg.get("transitions") or {}).get("enabled"):
+        trans = _plan_transitions(cfg, shots, beats, tr, sb, gfx_all, clipmap)
+
     log("\n[5/5] Menulis XML untuk Premiere")
-    xml_path = export(cfg, shots, clipmap, tr, beats, _extra if sb else None, graphics=gfx)
+    xml_path = export(cfg, shots, clipmap, tr, beats, _extra if sb else None, graphics=gfx, transitions=trans)
     lines, total = providers.USAGE.report(cfg["prices"])
     rep = write_report(cfg, shots, lines, total, xml_path, _extra if sb else None, beats if sb else None,
-                       graphics=gfx_all, suggestions=sugg)
+                       graphics=gfx_all, suggestions=sugg, transitions=trans)
     _finish(cfg)
     log("\nSELESAI!")
     log(f"  XML     : {xml_path}")
@@ -151,6 +155,20 @@ def _suggest_graphics(cfg, sb, sb_path, tr, anchors, beats):
         log(f"    {x['row']:4s} {x['graphic']['type']:12s} {json.dumps(d, ensure_ascii=False)}  "
             f"(yakin {x['confidence']:.0%})")
     return {"items": items, "path": path, "doc": doc}
+
+
+def _plan_transitions(cfg, shots, beats, tr, sb, graphics, clipmap):
+    """Transisi video dari folder aset (transisi.py). Hasil: transitions_plan.json."""
+    from autocut_lib.config import out_path
+    from autocut_lib.export_xml import resolve_format
+    from autocut_lib.transisi import plan as plan_transitions
+    from autocut_lib.util import write_json
+    w, h, _ = resolve_format(cfg, list(clipmap.values()))
+    log("\n[+] Transisi")
+    items = plan_transitions(cfg, shots, beats, tr, sb, graphics, h > w)
+    write_json(out_path(cfg, "transitions_plan.json"),
+               [{k: v for k, v in x.items() if k != "asset"} for x in items])
+    return items
 
 
 def _schedule_graphics(cfg, sb, tr, beats, anchors, clipmap):

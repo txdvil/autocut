@@ -256,7 +256,27 @@ def graphic_track(B, video, graphics, track_no, w, h):
             _sub(t, "locked", "FALSE")
 
 
-def export(cfg, shots, clipmap, transcript, beats, extra=None, graphics=None):
+def transition_track(B, video, items, w, h):
+    """Transisi (video ber-alpha dari folder aset) di track baru paling atas. Isi-penuh ke sequence."""
+    tr = _sub(video, "track")
+    for x in items:
+        a = x["asset"]
+        info = {"duration": a["duration"], "width": a["width"], "height": a["height"],
+                "has_video": True, "has_audio": False}
+        rin, rout = B.f(x["start"]), B.f(x["end"])
+        if rout <= rin:
+            continue
+        ci = B.clipitem(tr, x["file"], info, rin, rout, B.f(x["src_in"]), name=os.path.basename(x["file"]))
+        _sub(ci, "alphatype", "straight")
+        sc = clip_scale(a["width"], a["height"], w, h, "fill")
+        if sc is not None and abs(sc - 100) > 0.05:
+            add_motion(ci, sc)
+    _sub(tr, "enabled", "TRUE")
+    _sub(tr, "locked", "FALSE")
+    return len(video.findall("track"))
+
+
+def export(cfg, shots, clipmap, transcript, beats, extra=None, graphics=None, transitions=None):
     seq = cfg["sequence"]
     w, h, fps = resolve_format(cfg, list(clipmap.values()))
     framing = str(seq.get("framing", "fill")).lower()
@@ -327,6 +347,9 @@ def export(cfg, shots, clipmap, transcript, beats, extra=None, graphics=None):
         graphic_track(B, video, graphics, no, w, h)
         npers = sum(1 for g in graphics if g.get("persistent"))
         log(f"    Grafis: {len(graphics) - npers} klip di V{no}" + (f", {npers} menetap di track atasnya" if npers else ""))
+    if transitions:
+        no = transition_track(B, video, transitions, w, h)
+        log(f"    Transisi: {len(transitions)} klip di V{no}")
 
     # ---- audio
     audio = _sub(media, "audio")

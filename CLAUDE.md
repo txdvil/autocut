@@ -47,6 +47,7 @@ AI memilih momen klip per beat (`plan.json`) → XML + `laporan.html`.
 | `motion.py`, `grafik/*.html` | render grafis fase 1 (langkah 4): Chrome/Edge headless lewat DevTools (stdlib) → ProRes 4444 alpha `graphics/G01_<tipe>.mov` + PNG frame ke-6; area aman Shorts/panjang; frame diam diulang FFmpeg `loop`, animasi keluar (`exit`) dirender di akhir; demo `python -m autocut_lib.motion --demo <dir> --size 1080x1920` |
 | `usulan.py` | usulan grafis AI (langkah 6, `graphics.ai_suggest`): pola VO dicari kode (`detect`), AI memilih + label/teks + `confidence`, angka & tipe dicek kode (`build`) → `storyboard.suggested.json` + bagian usulan di laporan (centang → unduh `storyboard.disetujui.json`); tidak dirender |
 | `shottype.py` | jenis shot per klip (`index.shot_type`, default mati): 10 tipe spesifikasi bagian 7 + `lainnya`, 1 panggilan vision per klip dari 3 thumbnail → `shot_type` di index.json; `wanted(teks shot)` mengenali nama tipe + kata Indonesia (mis. "luar ruangan" → outdoor) |
+| `transisi.py` | transisi video dari folder aset user (`transitions`, default mati): profil tutupan alpha per file (cache `_autocut_transisi.json` di folder aset), titik (Shorts: batas baris; panjang: akhir kalimat/jeda VO), jenis per aturan `categories`, file deterministik (bukan acak) |
 | `subject.py` | posisi subjek 0–1 untuk shot terpilih (vision, cache `subjects.json`) |
 | `tests/regresi.py` | tes regresi (lihat di bawah) |
 
@@ -75,7 +76,7 @@ kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render gr
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
 di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7) · **v0.9.12** fase 2 bagian 1: `chapter` + `title_card`,
 `spec_card` (langkah 8a) · **v0.9.13** fase 2 lengkap: `compare_labels`, `bar_chart`, `highlight`,
-`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi).
+`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -179,6 +180,22 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
     judul bagian (`chapter` + `title_card`), kata kunci (`pop_text`); lalu subtitle kinetik untuk Shorts
     (tipe baru, belum ada di spesifikasi).
   - Fixture Short #3 (Redmi charging) belum ada di `tests/fixtures/`, minta storyboard + transkrip ke user.
+- **Transisi + SFX (permintaan user setelah SPEC-grafis), 3 tahap.** Aset user:
+  `D:\Video 2026\1 Template Utama Full Review\Aset\transisi\{glitch 33, shape 20, light_leaks 15, film_burn 9,
+  fluid_liquid 6, futuristic_leak 5}` (semua ber-alpha: ProRes 4444 / qtrle / PNG; film_burn tidak pernah menutup
+  penuh = aksen) dan `Aset\sfx\` (whoosh 3 + pack meme "230 mixed sound effcts" = berisiko Content ID, JANGAN
+  dipakai otomatis; usulan subfolder glitch/riser/impact/pop/click/tick/shutter, user belum mengisi).
+  User minta pilihan **tidak acak**: cocok dengan animasi + ekspresi/nada VO.
+  Tahap 1 selesai (v0.9.16): `transitions: {enabled, folder, min_gap (Shorts 4 / panjang 12), pause_sec 0.35,
+  target_sec (1,0 / 1,5), categories{hook, section, contrast, tech, default}}`. Titik potong = tengah rentang
+  tutupan ≥97% (atau puncak). Shorts: batas baris storyboard, baris setelah hook → glitch, field `transition`
+  di storyboard (jenis / nama file / false) menang. Panjang: cut di akhir kalimat atau jeda VO. Tidak di jendela
+  grafis yang tampil, tidak bertumpuk. Kategori sama tidak berurutan; file: muat jendela, paling jarang dipakai,
+  durasi dekat target, nama. XML: track baru paling atas, scale isi-penuh. `transitions_plan.json` + bagian
+  "Transisi" di laporan. Dicoba dengan 88 aset asli (pratinjau komposit: layar tertutup tepat di potongan).
+  **Belum dicek di Premiere: transisi (qtrle/PNG alpha, scale), review dengan footage asli diminta user.**
+  Berikutnya tahap 2 (SFX transisi, profil SFX: durasi/puncak/attack) lalu tahap 3 (SFX grafis + nada VO oleh AI
+  + energi VO).
 - Teks layar otomatis: render video transparan (ProRes 4444/PNG alpha) di track atas + ekspor SRT; usulan field
   `text_style`: "pop" (oranye #FF8A3D, outline gelap, font Anton, membesar 0,2 dtk) | "counter" | "box".
   **Diperluas jadi fitur grafis: lihat `docs/autocut-spec/SPEC-grafis-autocut.md`** (field `graphic`, tipe grafis,

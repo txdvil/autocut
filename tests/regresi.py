@@ -30,6 +30,9 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
       yang berubah
   7f. shot_type (index.shot_type): jenis shot per klip di index.json, tipe di katalog, skor +0,5 kalau tipe
       klip = tipe di kolom shot (dibandingkan dengan run tanpa shot_type), MISSING menyebut tipe yang tidak ada
+  7g. transisi (transitions.enabled): aset sintetis ber-alpha (glitch, light_leaks, shape + 1 tanpa alpha),
+      profil tutupan, Shorts di batas baris (hook -> glitch), panjang di jeda VO dengan jarak minimal,
+      track paling atas di XML, transitions_plan.json + laporan
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -116,7 +119,8 @@ def make_fixtures():
     return base
 
 
-def write_config(path, fix, footage, mode, out, zoom=False, graphics=False, suggest=False, shot_type=False):
+def write_config(path, fix, footage, mode, out, zoom=False, graphics=False, suggest=False, shot_type=False,
+                 transitions=None):
     p = lambda x: x.replace("\\", "/")  # noqa: E731
     cfg = {
         "project": {"vo": p(os.path.join(fix, f"vo_{mode}.mp3")), "script": "", "footage_dirs": [p(footage)],
@@ -130,12 +134,14 @@ def write_config(path, fix, footage, mode, out, zoom=False, graphics=False, sugg
         cfg["graphics"] = {"enabled": True, "ai_suggest": suggest}
     if shot_type:
         cfg["index"] = {"shot_type": True}
+    if transitions:
+        cfg["transitions"] = {"enabled": True, "folder": p(transitions)}
     with open(path, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=1)   # JSON = YAML yang sah
 
 
 def run(code_dir, mode, run_dir, fix, zoom=False, graphics=False, storyboard=STORYBOARD, suggest=False,
-        shot_type=False):
+        shot_type=False, transitions=None):
     """Jalankan autocut.py dari code_dir. Footage disalin per run supaya cache index tidak terbagi."""
     shutil.rmtree(run_dir, ignore_errors=True)
     footage = os.path.join(run_dir, "footage")
@@ -143,7 +149,7 @@ def run(code_dir, mode, run_dir, fix, zoom=False, graphics=False, storyboard=STO
     out = os.path.join(run_dir, "out")
     os.makedirs(out)
     cfg = os.path.join(run_dir, "config.yaml")
-    write_config(cfg, fix, footage, mode, out, zoom, graphics, suggest, shot_type)
+    write_config(cfg, fix, footage, mode, out, zoom, graphics, suggest, shot_type, transitions)
     cmd = [sys.executable, os.path.join(code_dir, "autocut.py"), "-c", cfg]
     if mode == "short":
         cmd += ["--storyboard", storyboard]
@@ -465,6 +471,81 @@ def phase3_check(fix):
     return not errs
 
 
+def make_transition_assets():
+    """Aset transisi sintetis: kotak warna penuh dengan fade alpha masuk/keluar (qtrle + alpha)."""
+    d = os.path.join(WORK, "aset_transisi")
+    if os.path.exists(os.path.join(d, "ok.txt")):
+        return d
+    shutil.rmtree(d, ignore_errors=True)
+    spec = [("glitch", "g1", "magenta", 0.6), ("glitch", "g2", "cyan", 0.8), ("light_leaks", "l1", "orange", 1.4),
+            ("light_leaks", "l2", "yellow", 1.8), ("shape", "s1", "blue", 1.2)]
+    for cat, name, col, dur in spec:
+        os.makedirs(os.path.join(d, cat), exist_ok=True)
+        f = dur * 0.4
+        subprocess.run([ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i",
+                        f"color=c={col}:s=320x180:r=30:d={dur},format=rgba,fade=in:st=0:d={f}:alpha=1,"
+                        f"fade=out:st={dur - f}:d={f}:alpha=1", "-c:v", "qtrle", "-pix_fmt", "argb",
+                        os.path.join(d, cat, name + ".mov")], check=True)
+    subprocess.run([ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=1",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", os.path.join(d, "shape", "tanpa_alpha.mp4")],
+                   check=True)
+    open(os.path.join(d, "ok.txt"), "w").write("ok")
+    return d
+
+
+def transitions_check(fix):
+    from autocut_lib import transisi
+    errs = []
+    d = make_transition_assets()
+    assets = transisi.load_assets(d, force=True)
+    if sorted(assets) != ["glitch", "light_leaks", "shape"] or len(assets["shape"]) != 1:
+        errs.append(f"aset: { {k: [a['name'] for a in v] for k, v in assets.items()} }")
+    g1 = next(a for a in assets["glitch"] if a["name"] == "g1")
+    if not g1["full"] or not g1["full_from"] <= g1["align"] <= g1["full_to"] or not 0 <= g1["in"] < g1["align"]:
+        errs.append(f"profil g1: {g1}")
+    rd = os.path.join(WORK, "transitions")
+    res = {}
+    for mode in ("short", "long"):
+        out = run(ROOT, mode, os.path.join(rd, mode), fix, transitions=d, graphics=(mode == "short"))
+        plan = json.load(open(os.path.join(out, "transitions_plan.json"), encoding="utf-8"))
+        shots = json.load(open(os.path.join(out, "plan.json"), encoding="utf-8"))["shots"]
+        res[mode] = plan
+        if not plan:
+            errs.append(f"{mode}: tidak ada transisi")
+            continue
+        cuts = {round(s["rec_in"], 3) for s in shots}
+        for x in plan:
+            if round(x["time"], 3) not in cuts:
+                errs.append(f"{mode}: {x['time']} bukan titik potong")
+            if not x["start"] < x["time"] < x["end"]:
+                errs.append(f"{mode}: jendela {x['start']}-{x['end']} tidak mengapit {x['time']}")
+        gap = 4.0 if mode == "short" else 12.0
+        ts = [x["time"] for x in plan]
+        if any(b - a < gap - 1e-6 for a, b in zip(ts, ts[1:])):
+            errs.append(f"{mode}: jarak antartransisi < {gap}: {ts}")
+        if any(a["end"] > b["start"] + 1e-6 for a, b in zip(plan, plan[1:])):
+            errs.append(f"{mode}: transisi bertumpuk")
+        xmls = [f for f in os.listdir(out) if f.lower().endswith(".xml")]
+        trs = ET.parse(os.path.join(out, xmls[0])).getroot().find("sequence/media/video").findall("track")
+        top = trs[-1].findall("clipitem")
+        if len(top) != len(plan) or any(c.findtext("alphatype") != "straight" for c in top):
+            errs.append(f"{mode}: track atas XML {len(top)} klip, rencana {len(plan)}")
+        if mode == "short":
+            sc = top[0].find(".//parameter[parameterid='scale']/value") if top else None
+            if sc is None or abs(float(sc.text) - 1066.667) > 0.01:
+                errs.append(f"short: scale transisi {None if sc is None else sc.text} (harus 1066.667)")
+            if "Transisi (" not in open(os.path.join(out, "laporan.html"), encoding="utf-8").read():
+                errs.append("short: laporan tanpa bagian Transisi")
+    sh = res.get("short") or []
+    if sh and not (sh[0]["row"] == "S2" and sh[0]["category"] == "glitch"):
+        errs.append(f"short: transisi pertama {sh[0]['row']} {sh[0]['category']} (harus S2 glitch setelah hook)")
+    for e in errs:
+        print("  transisi: " + e)
+    print(f"  transisi (aset, titik, jenis, XML, laporan): {'OK' if not errs else 'GAGAL'}"
+          + f"  [short {len(res.get('short') or [])}, long {len(res.get('long') or [])}]")
+    return not errs
+
+
 def shot_type_check(fix):
     sb = json.load(open(STORYBOARD, encoding="utf-8"))
     for r in sb["storyboard"]:
@@ -734,6 +815,7 @@ def main():
             zoom_ok = phase2b_check() and zoom_ok
             zoom_ok = phase3_check(fix) and zoom_ok
             zoom_ok = shot_type_check(fix) and zoom_ok
+            zoom_ok = transitions_check(fix) and zoom_ok
     finally:
         cleanup_ref(tmp)
         if not a.keep:

@@ -50,6 +50,7 @@ def load_storyboard(path):
     ids = set()
     clean = []
     graphic_src = {}    # field "graphic" per baris; baru dipakai kalau graphics.enabled (lihat grafis.py)
+    transition_src = {}  # field "transition" per baris; baru dipakai kalau transitions.enabled (transisi.py)
     for i, r in enumerate(rows):
         rid = str(r.get("id") or f"S{i + 1}")
         if rid in ids:
@@ -65,11 +66,13 @@ def load_storyboard(path):
                       "onscreen_text": str(r.get("onscreen_text") or "").strip()})
         if r.get("graphic") not in (None, "", {}):
             graphic_src[rid] = r["graphic"]
+        if r.get("transition") not in (None, ""):
+            transition_src[rid] = r["transition"]
     if errs:
         raise StoryboardError("[X] storyboard.json bermasalah:\n    - " + "\n    - ".join(errs))
     return {"format": sb.get("format", "short_vertical"), "width": w, "height": h,
             "shot_min": float(sc[0]), "shot_max": float(sc[1]), "hook_sec": hook, "rows": clean, "path": path,
-            "graphic_src": graphic_src}
+            "graphic_src": graphic_src, "transition_src": transition_src}
 
 
 # ------------------------------------------------------------------ angka Bahasa Indonesia

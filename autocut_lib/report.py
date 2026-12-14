@@ -137,6 +137,23 @@ def _graphics_body(items, base):
             f"<table class=gt>{head}{''.join(rows)}</table>")
 
 
+def _transitions_body(items):
+    """Bagian "Transisi": waktu, jenis, file, alasan pilihan."""
+    e = html.escape
+    if not items:
+        return "<h2 class=gh>Transisi</h2><div class=t>Tidak ada titik yang cocok untuk transisi.</div>"
+    rows = []
+    for x in items:
+        a = x.get("asset") or {}
+        cover = "menutup penuh" if x.get("full") else f"aksen (tutupan maks {a.get('peak', 0):.0f}%)"
+        rows.append(f"<tr><td>{_tc(x['time'])}<br><span class=t>{x['start']:.2f}–{x['end']:.2f} dtk</span></td>"
+                    f"<td><b>{e(x.get('row') or '')}</b></td><td>{e(x['category'])}</td>"
+                    f"<td>{e(os.path.basename(x['file']))}<br><span class=t>{e(cover)}</span></td>"
+                    f"<td><span class=t>{e(x['reason'])}</span></td></tr>")
+    head = "<tr><th>Titik potong</th><th>Baris</th><th>Jenis</th><th>File</th><th>Alasan</th></tr>"
+    return f"<h2 class=gh>Transisi ({len(items)})</h2><table class=gt>{head}{''.join(rows)}</table>"
+
+
 def _suggest_body(sugg):
     """Usulan AI yang belum disetujui (SPEC-grafis bagian 5 & 8): centang lalu unduh storyboard baru."""
     import json
@@ -180,7 +197,7 @@ function unduhStoryboard() {
 
 
 def write_report(cfg, shots, usage_lines, total_cost, xml_path, extra=None, beats=None, graphics=None,
-                 suggestions=None):
+                 suggestions=None, transitions=None):
     base = cfg["project"]["output_dir"]
     rows = []
     for i, s in enumerate(shots, 1):
@@ -225,9 +242,12 @@ img.gp{{width:150px;max-height:none;object-fit:contain;background:#55606a;border
             table = _suggest_body(suggestions) + table
         if graphics is not None:
             table = _graphics_body(graphics, base) + table
+        if transitions is not None:
+            table = _transitions_body(transitions) + table
         doc = doc.replace("<div class=meta>", top + "<div class=meta>Mode Shorts &middot; ", 1).replace("{BODY}", table)
     else:
-        doc = doc.replace("{BODY}", f"<table>{''.join(rows)}</table>")
+        trs = _transitions_body(transitions) if transitions is not None else ""
+        doc = doc.replace("{BODY}", f"{trs}<table>{''.join(rows)}</table>")
     path = out_path(cfg, "laporan.html")
     with open(path, "w", encoding="utf-8") as f:
         f.write(doc)
