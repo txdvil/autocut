@@ -211,7 +211,9 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   `TONE_DB` (antusias +2 … netral −2). Energi VO: RMS VO ±0,5 dtk vs median (−3..+2 dB). `sfx_plan.json` +
   bagian "Sound effect" di laporan. Grafis hanya ada di mode Shorts (storyboard). Aset asli user: baru whoosh,
   user lalu menambah `sfx\popclicktick\` (8 Bubble_button 0,2–0,3 dtk + 2 rangkaian pop/click): v0.9.19 membuat
-  subfolder yang NAMANYA MENGANDUNG nama jenis ikut melayani jenis itu (`sfx.kinds_of`). **Belum dicek di Premiere.**
+  subfolder yang NAMANYA MENGANDUNG nama jenis ikut melayani jenis itu (`sfx.kinds_of`).
+  **Dicek di Premiere (file uji `projects/uji_premiere/out/Tes short.xml`): grafis V2, transisi V3, SFX A2 muncul
+  semua.** Belum dikonfirmasi: level volume SFX, transparansi/scale transisi, sinkron bunyi; belum dicoba proyek asli.
 - Teks layar otomatis: render video transparan (ProRes 4444/PNG alpha) di track atas + ekspor SRT; usulan field
   `text_style`: "pop" (oranye #FF8A3D, outline gelap, font Anton, membesar 0,2 dtk) | "counter" | "box".
   **Diperluas jadi fitur grafis: lihat `docs/autocut-spec/SPEC-grafis-autocut.md`** (field `graphic`, tipe grafis,
