@@ -12,7 +12,12 @@ Operasi (rujukan: shot "#7", waktu sequence "12.5" / "00:12", baris "S3", klip "
   replace_shot {ref, want?, clip?}     ganti klip (dicari kode dari katalog: kata kunci + padanan + jenis shot
                                        + kelayakan; klip yang sudah dipakai shot lain dihindari)
   shift_shot {ref, by_sec?}            bagian lain dari klip yang sama
-  ban_clip {clip}                      klip jangan dipakai lagi (shot yang memakainya diganti)
+  ban_clip {clip, scope?}              klip jangan dipakai lagi (shot yang memakainya diganti); scope "selamanya"
+                                       -> juga daftar larangan permanen (style_library/clip_blocklist.json):
+                                       proses AutoCut berikutnya tidak memakai klip itu (filter_blocked)
+Belajar (`revisi.learn`, default mati): klip yang diganti user dicatat sebagai koreksi di learned.json (dipakai
+planner video panjang lewat StyleGuide, sama seperti koreksi editan), volume SFX & frekuensi transisi yang
+diubah dicatat (revisi_prefs.json) -> saran "jadikan default" di panel kalau polanya berulang.
   lock_shot {ref}                      kunci shot
   zoom {ref, value: in|out|off}
   remove_transition {ref} / add_transition {at, kind?, file?} / change_transition {ref, kind?, file?}
@@ -102,7 +107,7 @@ def load_state(root, rev=None):
 def _run_cfg(cfg, st):
     """Config untuk revisi: config tersimpan + API key / AI / harga dari config sekarang."""
     rc = copy.deepcopy(st["cfg"])
-    for k in ("api_keys", "ai", "prices"):
+    for k in ("api_keys", "ai", "prices", "revisi"):
         if k in cfg:
             rc[k] = copy.deepcopy(cfg[k])
     return rc
@@ -271,7 +276,8 @@ klip "C5", transisi "T2". SFX: "all", "T2" (SFX transisi), "S5" (SFX grafis bari
 Operasi:
 - {{"op":"replace_shot","ref":"#7","want":"deskripsi footage yang diinginkan","clip":"C5 (opsional, kalau user menyebut klip)"}}
 - {{"op":"shift_shot","ref":"#7","by_sec":2}}   (bagian lain dari klip yang sama; by_sec opsional)
-- {{"op":"ban_clip","clip":"C5"}}               (klip jangan dipakai lagi)
+- {{"op":"ban_clip","clip":"C5","scope":"proyek"}}   (klip jangan dipakai lagi; scope "selamanya" HANYA kalau
+    user bilang selamanya / di semua video / jangan pernah)
 - {{"op":"lock_shot","ref":"#7"}}
 - {{"op":"zoom","ref":"#7","value":"in|out|off"}}
 - {{"op":"remove_transition","ref":"T2"}}
@@ -325,8 +331,8 @@ def mock_answer(prompt):
         ops.append({"op": "replace_shot", "ref": m.group(1).upper(), "want": (m.group(2) or "").strip()})
     for m in re.finditer(r"(?:shot\s+)?" + ref + r" (?:geser|ambil bagian lain)", lo):
         ops.append({"op": "shift_shot", "ref": m.group(1).upper()})
-    for m in re.finditer(r"jangan pakai klip (c\d+)", lo):
-        ops.append({"op": "ban_clip", "clip": m.group(1).upper()})
+    for m in re.finditer(r"jangan pakai klip (c\d+)( selamanya| di semua video)?", lo):
+        ops.append({"op": "ban_clip", "clip": m.group(1).upper(), "scope": "selamanya" if m.group(2) else "proyek"})
     for m in re.finditer(r"kunci shot (#\d+)", lo):
         ops.append({"op": "lock_shot", "ref": m.group(1)})
     for m in re.finditer(r"(?:hapus|buang) transisi (?:di\s+)?(?:detik\s+)?" + ref, lo):
@@ -373,6 +379,7 @@ def catalog(rc, st):
     """Klip lengkap (dengan momen & kelayakan) dari cache index, id sama dengan status; klip baru -> id baru."""
     from .indexer import index_footage
     index = index_footage(rc)
+    filter_blocked(rc, index, quiet=True)
     if rc["index"].get("usability", True):
         from .learn import load_usability
         model = load_usability(rc)
@@ -760,6 +767,119 @@ def _graphic_op(rc, st, o, changes, problems):
         changes.append(f"grafis {row}: {old[0]:.2f}-{old[1]:.2f} → {g['start']:.2f}-{g['end']:.2f} dtk")
 
 
+# ---------------------------------------------------------------- larangan permanen & belajar
+BLOCK = "clip_blocklist.json"
+PREFS = "revisi_prefs.json"
+
+
+def _lib(cfg):
+    from .learn import library_dir
+    return library_dir(cfg)
+
+
+def _pkey(path):
+    return os.path.normcase(os.path.abspath(path))
+
+
+def blocklist(cfg):
+    return read_json(os.path.join(_lib(cfg), BLOCK), {}) or {}
+
+
+def block_clip(cfg, path, rel, project=""):
+    bl = blocklist(cfg)
+    bl[_pkey(path)] = {"path": path, "rel": rel, "project": project,
+                       "date": datetime.datetime.now().isoformat(timespec="seconds")}
+    write_json(os.path.join(_lib(cfg), BLOCK), bl)
+    log(f"    Larangan permanen: {rel}")
+
+
+def unblock_clip(cfg, key):
+    bl = blocklist(cfg)
+    hit = bl.pop(key, None) or bl.pop(_pkey(key), None)
+    write_json(os.path.join(_lib(cfg), BLOCK), bl)
+    return bool(hit)
+
+
+def filter_blocked(cfg, index, quiet=False):
+    """Buang klip di daftar larangan permanen dari index (daftar kosong = tidak ada yang berubah)."""
+    bl = blocklist(cfg)
+    if not bl:
+        return 0
+    drop = [k for k, c in index["clips"].items() if _pkey(c.get("path") or k) in bl]
+    for k in drop:
+        del index["clips"][k]
+    if drop and not quiet:
+        log(f"    {len(drop)} klip tidak dipakai (daftar larangan permanen): "
+            + ", ".join(os.path.basename(k) for k in drop[:5]) + (" ..." if len(drop) > 5 else ""))
+    if not index["clips"]:
+        raise SystemExit("[X] Semua klip ada di daftar larangan permanen")
+    return len(drop)
+
+
+def learn_from(cfg, before, after, prop):
+    """Catat klip yang diganti user sebagai koreksi (learned.json) + preferensi volume SFX / frekuensi transisi."""
+    lib = _lib(cfg)
+    want = " ".join(str(o.get("want") or "") for o in prop["ops"] if o.get("op") == "replace_shot").strip()
+    cors = []
+    for a, b in zip(before["shots"], after["shots"]):
+        if a["clip"] == b["clip"] or b.get("how") != "revisi" or not a.get("text"):
+            continue
+        c = after["clips"].get(b["clip"]) or {}
+        cors.append({"vo": a["text"][:160], "ai_desc": a.get("desc", "")[:180], "ai_clip": os.path.basename(a["path"]),
+                     "editor_desc": ((want + ": ") if want else "") + b.get("desc", "")[:180],
+                     "editor_clip": os.path.basename(b["path"]), "orient": c.get("orient", "h"), "source": "revisi"})
+    if cors:
+        lp = os.path.join(lib, "learned.json")
+        L = read_json(lp, {}) or {}
+        key = f"revisi:{after['base_name']}"
+        old = [c for c in L.setdefault("corrections", {}).get(key, []) if c["vo"] not in {x["vo"] for x in cors}]
+        L["corrections"][key] = (old + cors)[-200:]
+        write_json(lp, L)
+        log(f"    Dipelajari: {len(cors)} koreksi klip (dipakai pemilih shot video panjang)")
+    pp = os.path.join(lib, PREFS)
+    P = read_json(pp, {}) or {}
+    now = datetime.datetime.now().isoformat(timespec="seconds")
+    for o in prop["ops"]:
+        if o.get("op") == "sfx_gain" and str(o.get("ref", "all")).lower() in ("all", "semua", "*", ""):
+            P.setdefault("sfx_gain", []).append({"delta": float(o.get("delta_db") or 0), "project": after["base_name"],
+                                                 "time": now})
+        if o.get("op") == "transition_frequency":
+            v = (after["cfg"].get("transitions") or {}).get("frequency")
+            P.setdefault("frequency", []).append({"value": v, "project": after["base_name"], "time": now})
+    write_json(pp, P)
+
+
+def suggestions(cfg):
+    """Saran 'jadikan default' dari pola revisi yang berulang (>= 2 kali, arah sama)."""
+    P = read_json(os.path.join(_lib(cfg), PREFS), {}) or {}
+    out = []
+    g = [x["delta"] for x in P.get("sfx_gain", [])][-4:]
+    if len(g) >= 2 and (all(d < 0 for d in g) or all(d > 0 for d in g)):
+        from . import sfx
+        S = sfx.scfg(cfg)
+        d = round(sum(g) / len(g))
+        out.append({"kind": "sfx_gain", "delta": d,
+                    "text": f"Volume SFX kamu {'turunkan' if d < 0 else 'naikkan'} di {len(g)} revisi terakhir "
+                            f"(rata-rata {d:+d} dB). Jadikan default? SFX transisi {S['level_db']:g} → {S['level_db'] + d:g} dB, "
+                            f"grafis {S['level_db_graphics']:g} → {S['level_db_graphics'] + d:g} dB.",
+                    "config": {"sfx": {"level_db": S["level_db"] + d, "level_db_graphics": S["level_db_graphics"] + d}}})
+    f = [x["value"] for x in P.get("frequency", [])][-3:]
+    cur = (cfg.get("transitions") or {}).get("frequency") or "sedang"
+    if len(f) >= 2 and len(set(f[-2:])) == 1 and f[-1] and f[-1] != cur:
+        out.append({"kind": "frequency", "value": f[-1],
+                    "text": f"Frekuensi transisi kamu ubah ke \u201c{f[-1]}\u201d di {len(f[-2:])} revisi terakhir. "
+                            f"Jadikan default (sekarang \u201c{cur}\u201d)?",
+                    "config": {"transitions": {"frequency": f[-1]}}})
+    return out
+
+
+def clear_pref(cfg, kind):
+    pp = os.path.join(_lib(cfg), PREFS)
+    P = read_json(pp, {}) or {}
+    P.pop("sfx_gain" if kind == "sfx_gain" else "frequency", None)
+    write_json(pp, P)
+
+
 # ---------------------------------------------------------------- terapkan operasi
 def apply(rc, st, ops, cat=None):
     """Terapkan operasi ke `st` (diubah langsung). Hasil (daftar perubahan, daftar masalah, catatan jawaban)."""
@@ -808,7 +928,12 @@ def apply(rc, st, ops, cat=None):
                 if cid not in st["bans"]:
                     st["bans"].append(cid)
                 hits = [i for i, s in enumerate(st["shots"]) if s["clip"] == cid]
-                changes.append(f"klip {cid} {cat[cid].get('rel', '')} dilarang ({len(hits)} shot diganti)")
+                forever = str(o.get("scope") or "").lower() in ("selamanya", "permanen", "semua", "global")
+                if forever:
+                    st.setdefault("_perm_bans", []).append({"path": cat[cid]["path"], "rel": cat[cid].get("rel", "")})
+                changes.append(f"klip {cid} {cat[cid].get('rel', '')} dilarang"
+                               + (" SELAMANYA (juga di video berikutnya)" if forever else " di video ini")
+                               + f" ({len(hits)} shot diganti)")
                 for i in hits:
                     s = st["shots"][i]
                     pk = _pick(rc, st, cat, i, s.get("shot") or s.get("text", ""))
@@ -1067,9 +1192,14 @@ def commit(cfg, root, prop):
         raise RevisiError(f"usulan dibuat untuk rev{prop['base']}, versi terbaru sekarang rev{st['rev']}: "
                           "kirim ulang permintaannya")
     rc = _run_cfg(cfg, st)
+    before = copy.deepcopy(st)
     changes, problems, answers = apply(rc, st, prop["ops"])
     if not changes:
         raise RevisiError("tidak ada perubahan untuk diterapkan")
+    for b in st.pop("_perm_bans", []):
+        block_clip(cfg, b["path"], b["rel"], st["base_name"])
+    if (cfg.get("revisi") or {}).get("learn"):
+        learn_from(cfg, before, st, prop)
     rev = max([1] + list(_rev_dirs(root))) + 1
     log(f"\n[Revisi] rev{st['rev']} -> rev{rev}")
     xml = rebuild(cfg, st, rev, [f"“{prop['text']}”"] + changes + [f"⚠ {p}" for p in problems])
@@ -1110,8 +1240,8 @@ def cancel(root):
     return bool(prop)
 
 
-def info(root, url=None):
-    """Ringkasan untuk panel Revisi di aplikasi. url(path) -> URL thumbnail."""
+def info(root, url=None, cfg=None):
+    """Ringkasan untuk panel Revisi di aplikasi. url(path) -> URL thumbnail. cfg -> larangan permanen & saran."""
     url = url or (lambda p: p)
     st = load_state(root)
     revs = _rev_dirs(root)
@@ -1140,7 +1270,10 @@ def info(root, url=None):
     return {"available": True, "rev": st["rev"], "mode": st["mode"], "name": st["base_name"], "root": root,
             "duration": max((s["rec_out"] for s in st["shots"]), default=0), "versions": versions,
             "shots": shots, "transitions": trans, "graphics": gr, "bans": st.get("bans") or [],
-            "chat": hist[-60:], "pending": read_json(os.path.join(root, REV_DIR, "pending.json"))}
+            "chat": hist[-60:], "pending": read_json(os.path.join(root, REV_DIR, "pending.json")),
+            "perm_bans": [{"key": k, **v} for k, v in sorted(blocklist(cfg).items(), key=lambda kv: kv[1]["date"])]
+            if cfg else [], "learn": bool((cfg or {}).get("revisi", {}).get("learn")),
+            "suggestions": suggestions(cfg) if cfg and (cfg.get("revisi") or {}).get("learn") else []}
 
 
 def cli(cfg, text, apply_now=False, apply_pending=False, revert_to=None):

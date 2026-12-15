@@ -99,6 +99,8 @@ def main():
     log("\n[1/5] Indeks footage")
     with Timer("index"):
         index = index_footage(cfg, force=args.reindex)
+    from autocut_lib.revisi import filter_blocked
+    filter_blocked(cfg, index)
     if args.step == "index":
         return _finish(cfg)
 

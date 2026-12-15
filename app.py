@@ -388,7 +388,8 @@ def revisi_info():
     if not root or not os.path.exists(os.path.join(root, revisi.STATE)):
         return {"available": False, "root": root}
     try:
-        return revisi.info(root, lambda p: "/api/thumb?p=" + quote(p))
+        from autocut_lib.config import load_config
+        return revisi.info(root, lambda p: "/api/thumb?p=" + quote(p), load_config(CONFIG_PATH, need_project=False))
     except revisi.RevisiError as e:
         return {"available": False, "root": root, "error": str(e)}
 
@@ -581,6 +582,23 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/revisi/revert":
             ok = JOB.start(["--revert", str(int(body.get("rev", 0)))])
             return self._send(200 if ok else 409, {"ok": ok})
+        if u.path == "/api/revisi/unban":
+            from autocut_lib import revisi
+            from autocut_lib.config import load_config
+            return self._send(200, {"ok": revisi.unblock_clip(load_config(CONFIG_PATH, need_project=False),
+                                                              str(body.get("key", "")))})
+        if u.path == "/api/revisi/learn":
+            save_cfg({"revisi": {"learn": bool(body.get("on"))}})
+            return self._send(200, {"ok": True})
+        if u.path == "/api/revisi/default":
+            from autocut_lib import revisi
+            from autocut_lib.config import load_config
+            c = load_config(CONFIG_PATH, need_project=False)
+            hit = next((x for x in revisi.suggestions(c) if x["kind"] == body.get("kind")), None)
+            if hit and body.get("accept"):
+                save_cfg(hit["config"])
+            revisi.clear_pref(c, str(body.get("kind", "")))
+            return self._send(200, {"ok": bool(hit)})
         if u.path == "/api/revisi/cancel":
             from autocut_lib import revisi
             return self._send(200, {"ok": revisi.cancel(_out_root())})

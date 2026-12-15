@@ -78,7 +78,7 @@ kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render gr
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
 di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7) · **v0.9.12** fase 2 bagian 1: `chapter` + `title_card`,
 `spec_card` (langkah 8a) · **v0.9.13** fase 2 lengkap: `compare_labels`, `bar_chart`, `highlight`,
-`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser. · **v0.9.21** chatbot revisi tahap R1 (CLI `--revise`). · **v0.9.22** panel chat Revisi di aplikasi (R2). · **v0.9.23** revisi grafis + jawaban lebih kaya (R3).
+`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser. · **v0.9.21** chatbot revisi tahap R1 (CLI `--revise`). · **v0.9.22** panel chat Revisi di aplikasi (R2). · **v0.9.23** revisi grafis + jawaban lebih kaya (R3). · **v0.9.24** larangan klip permanen + belajar dari revisi (R4).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -247,13 +247,23 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   permintaan user. Hanya grafis yang isinya/panjangnya berubah dirender ulang ke `revN/graphics/<baris>_<tipe>.mov`;
   geser saja = file sama, SFX grafis dihitung ulang. Konteks AI kini memuat alasan/kelayakan shot, MISSING, status
   + catatan + data semua grafis (termasuk yang tidak tampil), alasan & nada transisi. Panel: chip grafis yang tidak
-  tampil dicoret (title = alasan). Belum: R4 larangan klip permanen + belajar dari revisi.
+  tampil dicoret (title = alasan).
+  R4 selesai (v0.9.24): `ban_clip {scope: "selamanya"}` (hanya kalau user bilang selamanya / di semua video) →
+  `style_library/clip_blocklist.json` (kunci = path ternormalisasi); `filter_blocked` membuang klip itu dari index
+  tiap proses AutoCut (daftar kosong = tidak ada perubahan) dan dari katalog revisi; dikelola di panel ("hapus
+  larangan"). Config `revisi.learn` (default mati, centang "🧠 Ingat revisi" di panel): klip yang diganti lewat chat
+  → koreksi `learned.json` `corrections["revisi:<sequence>"]` (format sama dengan koreksi editan; dipakai planner
+  video panjang lewat StyleGuide, planner.py tidak diubah; Shorts tidak memakai koreksi), volume SFX "all" &
+  frekuensi transisi → `revisi_prefs.json`; pola ≥2× arah sama → saran di chat "Ya, jadikan default" (menulis
+  `sfx.level_db/level_db_graphics` atau `transitions.frequency` ke config) / "Abaikan" (pola dihapus). Efek samping
+  (larangan, belajar) hanya saat Terapkan, bukan saat usulan. Tes `learn_check` + revisi_check memakai
+  style_library terpisah. **Seluruh tahap chatbot revisi (R1–R4) selesai.**
   **Belum dicek di Premiere: XML revisi (nama sequence `<seq> revN`).**
 - Teks layar otomatis: render video transparan (ProRes 4444/PNG alpha) di track atas + ekspor SRT; usulan field
   `text_style`: "pop" (oranye #FF8A3D, outline gelap, font Anton, membesar 0,2 dtk) | "counter" | "box".
   **Diperluas jadi fitur grafis: lihat `docs/autocut-spec/SPEC-grafis-autocut.md`** (field `graphic`, tipe grafis,
   aturan gaya, urutan kerja di bagian 10, gambar referensi di `docs/autocut-spec/refs/`).
-- Daftar "klip jangan dipakai".
+- Daftar "klip jangan dipakai": selesai lewat chat revisi (v0.9.24, larangan permanen).
 - **Tahap 2 = panel UXP di Premiere** (API Premiere 27: clone sequence/track item, insert MOGRT, set teks MOGRT,
   transisi, keyframe) untuk lower third, light leak, watermark dari sequence template user. Pola project user:
   V2 lower third "1-Line Basic Title 1 - Up", V3/V4 graphic flash 0,1–0,7 dtk di cut intro, V5/V7 "Generated Light

@@ -1,6 +1,6 @@
 # Rancangan: Chatbot revisi AutoCut
 
-Status: disetujui (semua saran di bagian 9). **R1 selesai (v0.9.21)**: CLI `--revise` / `--revise-apply` / `--yes`. **R2 selesai (v0.9.22)**: panel chat di aplikasi. **R3 selesai (v0.9.23)**: grafis + jawaban lebih kaya.
+Status: disetujui (semua saran di bagian 9). **R1 selesai (v0.9.21)**: CLI `--revise` / `--revise-apply` / `--yes`. **R2 selesai (v0.9.22)**: panel chat di aplikasi. **R3 selesai (v0.9.23)**: grafis + jawaban lebih kaya. **R4 selesai (v0.9.24)**: larangan permanen + belajar.
 
 ## 1. Tujuan
 Setelah AutoCut selesai dan hasilnya kurang pas, user cukup mengetik di aplikasi, mis.:

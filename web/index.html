@@ -102,6 +102,9 @@ summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
 .rinput{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
 .rinput textarea{flex:1;resize:none;height:56px;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:7px;padding:8px 10px;font:inherit}
 .rnote{font-size:12px;color:var(--muted);margin-top:8px}
+.rsug{background:#2d2a17;border:1px solid #5a4f1f;color:#f3e3a6}
+.rban{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted);margin:3px 4px}
+.rban button{padding:1px 7px;font-size:11px}
 .scan{font-size:12.5px;color:var(--muted);margin:-4px 0 12px 160px;line-height:1.6}
 .scan b{color:var(--text);font-weight:600}
 .tpl b{display:flex;justify-content:space-between;gap:6px}
@@ -348,6 +351,7 @@ summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
 <div class="modal" id="revModal"><div class="mbox rbox">
   <div class="rhead">
     <h3 id="revTitle">Revisi</h3>
+    <label class="foot" style="display:flex;gap:6px;align-items:center" title="Klip yang kamu ganti dicatat sebagai koreksi (dipakai pemilih shot video panjang berikutnya); volume SFX & frekuensi transisi yang sering kamu ubah ditawarkan jadi default"><input type="checkbox" id="revLearn"> 🧠 Ingat revisi</label>
     <select id="revVer" title="Versi"></select>
     <button id="revBack" title="Buat versi baru dengan isi versi yang dipilih">↩ Pakai versi ini lagi</button>
     <button id="revReport">Laporan</button>
@@ -747,6 +751,7 @@ async function loadRevisi(){
     $("revMsgs").innerHTML=`<div class="bub b">${esc(r.error||"Belum ada hasil untuk direvisi di folder hasil proyek ini.")}<div class="meta">Klik ▶ Buat Sequence dulu (AutoCut v0.9.21 ke atas). Index & transkrip memakai cache, jadi cepat.</div></div>`;
     ["revSend","revBack","revReport","revFolder"].forEach(id=>$(id).disabled=true); return }
   ["revSend","revReport","revFolder"].forEach(id=>$(id).disabled=revBusy);
+  $("revLearn").checked=!!r.learn;
   $("revTitle").textContent=`Revisi: ${r.name} (${r.mode==="shorts"?"Shorts":"video panjang"})`;
   if(revSel===null || !r.versions.some(v=>v.rev===revSel)) revSel=r.rev;
   $("revVer").innerHTML=r.versions.slice().reverse().map(v=>`<option value="${v.rev}" ${v.rev===revSel?"selected":""}>rev${v.rev}${v.rev===r.rev?" (terbaru)":""}${v.note?" · "+esc(v.note.slice(0,40)):""}</option>`).join("");
@@ -765,9 +770,12 @@ function renderStrip(r){
     const t=tr.filter(x=>Math.abs(x.time-s.rec_out)<0.05);
     if(t.length) h+=`<div class="rtrans">${t.map(x=>`<span class="chip t" data-ref="${x.id}" title="${esc(x.file)}${x.sfx?" + "+esc(x.sfx):""}">${x.id} ${esc(x.category)} ${x.time.toFixed(2)} dtk${x.sfx?" 🔊":""}</span>`).join("")}</div>`;
   });
-  if(r.bans.length) h+=`<div class="foot" style="margin:8px 4px">Klip dilarang: ${r.bans.join(", ")}</div>`;
+  if(r.bans.length) h+=`<div class="foot" style="margin:8px 4px">Klip dilarang di video ini: ${r.bans.join(", ")}</div>`;
+  if((r.perm_bans||[]).length){ h+=`<div class="foot" style="margin:10px 4px 2px"><b>Dilarang selamanya</b> (tidak dipakai di video mana pun):</div>`;
+    r.perm_bans.forEach(b=>h+=`<div class="rban"><span title="${esc(b.path)}">⛔ ${esc(b.rel)}</span><button data-unban="${esc(b.key)}">hapus larangan</button></div>`) }
   $("revStrip").innerHTML=h;
   $("revStrip").querySelectorAll("[data-ref]").forEach(el=>el.onclick=e=>{ e.stopPropagation(); insertRef(el.dataset.ref) });
+  $("revStrip").querySelectorAll("[data-unban]").forEach(b=>b.onclick=async()=>{ await api("/api/revisi/unban",{key:b.dataset.unban}); toast("Larangan dihapus — berlaku di proses berikutnya"); loadRevisi() });
 }
 function bot(h){ const ch=h.changes||[], pr=h.problems||[], an=h.answers||[];
   let b=h.reply?esc(h.reply):""; 
@@ -776,7 +784,7 @@ function bot(h){ const ch=h.changes||[], pr=h.problems||[], an=h.answers||[];
   if(pr.length) b+=`<ul>${pr.map(c=>`<li class="warn">⚠ ${esc(c)}</li>`).join("")}</ul>`;
   return b||"(tidak ada jawaban)" }
 function renderChat(r){
-  let h=`<div class="bub b">Tulis apa yang kurang pas. Saya tunjukkan dulu perubahannya, baru dibuat setelah kamu klik <b>Terapkan</b>.<div class="meta">Bisa: ganti klip, bagian lain klip yang sama, larang klip, kunci shot, zoom in/out/off, hapus/tambah/ganti transisi, frekuensi transisi, volume/ganti/hapus SFX, ubah teks/angka/tipe grafis, hapus/tampilkan/geser grafis (Shorts), tanya alasan pilihan.</div></div>`;
+  let h=`<div class="bub b">Tulis apa yang kurang pas. Saya tunjukkan dulu perubahannya, baru dibuat setelah kamu klik <b>Terapkan</b>.<div class="meta">Bisa: ganti klip, bagian lain klip yang sama, larang klip (di video ini, atau “selamanya”), kunci shot, zoom in/out/off, hapus/tambah/ganti transisi, frekuensi transisi, volume/ganti/hapus SFX, ubah teks/angka/tipe grafis, hapus/tampilkan/geser grafis (Shorts), tanya alasan pilihan.</div></div>`;
   for(const x of r.chat){
     h+=`<div class="bub u">${esc(x.text)}</div>`;
     let meta = x.cancelled ? "Dibatalkan." : x.rev ? `→ <b>rev${x.rev}</b> dibuat` : ((x.changes||[]).length ? "" : "Tidak ada perubahan.");
@@ -786,11 +794,14 @@ function renderChat(r){
   if(r.pending){ const p=r.pending;
     h+=`<div class="bub u">${esc(p.text)}</div><div class="bub b">${bot(p)}<div class="meta">Dari rev${p.base}. Belum diterapkan.</div>
       <div class="acts"><button class="primary" id="revApply" ${revBusy?"disabled":""}>✓ Terapkan (buat rev baru)</button><button id="revCancel" ${revBusy?"disabled":""}>Batal</button></div></div>` }
+  for(const sg of (r.suggestions||[])) h+=`<div class="bub b rsug">💡 ${esc(sg.text)}<div class="acts"><button class="primary" data-sug="${sg.kind}" data-acc="1">Ya, jadikan default</button><button data-sug="${sg.kind}">Abaikan</button></div></div>`;
   if(revBusy) h+=`<div class="bub b" id="revWait">⏳ Memproses…</div>`;
   $("revMsgs").innerHTML=h; $("revMsgs").scrollTop=$("revMsgs").scrollHeight;
   $("revMsgs").querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>api("/api/open",{path:b.dataset.open}));
   $("revMsgs").querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>{navigator.clipboard.writeText(b.dataset.copy);toast("Path XML disalin")});
   if($("revApply")) $("revApply").onclick=()=>revJob("/api/revisi/apply",{});
+  $("revMsgs").querySelectorAll("[data-sug]").forEach(b=>b.onclick=async()=>{ await api("/api/revisi/default",{kind:b.dataset.sug, accept:!!b.dataset.acc});
+    if(b.dataset.acc){ toast("Disimpan sebagai default"); const c=await api("/api/config"); if(c.config) load(c.config) } loadRevisi() });
   if($("revCancel")) $("revCancel").onclick=async()=>{ await api("/api/revisi/cancel",{}); loadRevisi() };
 }
 async function revJob(path, body){
@@ -817,6 +828,7 @@ async function revSend(){ const t=$("revText").value.trim(); if(!t||revBusy) ret
   if(REV&&REV.pending) await api("/api/revisi/cancel",{});
   if(await revJob("/api/revisi/propose",{text:t})) $("revText").value="" }
 $("revSend").onclick=revSend;
+$("revLearn").onchange=async()=>{ await api("/api/revisi/learn",{on:$("revLearn").checked}); toast($("revLearn").checked?"Revisi akan diingat untuk video berikutnya":"Revisi tidak dicatat"); loadRevisi() };
 $("revText").addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); revSend() } });
 $("revClose").onclick=()=>$("revModal").classList.remove("show");
 $("revVer").onchange=()=>{ revSel=+$("revVer").value; $("revBack").disabled = revBusy || revSel===REV.rev };

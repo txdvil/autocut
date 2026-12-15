@@ -59,6 +59,9 @@ DEFAULTS = {
         "enabled": False,        # sound effect dari folder aset (lihat autocut_lib/sfx.py)
         "folder": "",            # mis. D:/Video 2026/1 Template Utama Full Review/Aset/sfx
     },
+    "revisi": {
+        "learn": False,          # chat revisi: catat klip pengganti sebagai koreksi + saran default (revisi.py)
+    },
     "transcribe": {
         "engine": "local",          # local | openai | json
         "model": "medium",

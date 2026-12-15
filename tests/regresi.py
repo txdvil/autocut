@@ -43,6 +43,8 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
       tanpa versi baru, usulan menunggu (--revise-apply), --revert, hasil asli tidak berubah, info panel,
       proses AutoCut baru mengarsipkan revisi lama, grafis (ubah teks -> render ulang hanya yang berubah, tampilkan
       yang dibatalkan, geser + SFX ikut, hapus, peringatan angka tidak ada di VO)
+  7j. revisi R4 (style_library terpisah): klip pengganti -> koreksi di learned.json (terbaca StyleGuide), saran
+      "jadikan default" volume SFX & frekuensi setelah 2x, larangan klip selamanya -> proses berikutnya tanpa klip itu
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -130,7 +132,7 @@ def make_fixtures():
 
 
 def write_config(path, fix, footage, mode, out, zoom=False, graphics=False, suggest=False, shot_type=False,
-                 transitions=None, sfx=None):
+                 transitions=None, sfx=None, extra=None):
     p = lambda x: x.replace("\\", "/")  # noqa: E731
     cfg = {
         "project": {"vo": p(os.path.join(fix, f"vo_{mode}.mp3")), "script": "", "footage_dirs": [p(footage)],
@@ -151,12 +153,13 @@ def write_config(path, fix, footage, mode, out, zoom=False, graphics=False, sugg
             cfg["transitions"] = {"enabled": True, "folder": p(transitions)}
     if sfx:
         cfg["sfx"] = {"enabled": True, "folder": p(sfx)}
+    cfg.update(extra or {})
     with open(path, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=1)   # JSON = YAML yang sah
 
 
 def run(code_dir, mode, run_dir, fix, zoom=False, graphics=False, storyboard=STORYBOARD, suggest=False,
-        shot_type=False, transitions=None, sfx=None):
+        shot_type=False, transitions=None, sfx=None, extra=None):
     """Jalankan autocut.py dari code_dir. Footage disalin per run supaya cache index tidak terbagi."""
     shutil.rmtree(run_dir, ignore_errors=True)
     footage = os.path.join(run_dir, "footage")
@@ -164,7 +167,7 @@ def run(code_dir, mode, run_dir, fix, zoom=False, graphics=False, storyboard=STO
     out = os.path.join(run_dir, "out")
     os.makedirs(out)
     cfg = os.path.join(run_dir, "config.yaml")
-    write_config(cfg, fix, footage, mode, out, zoom, graphics, suggest, shot_type, transitions, sfx)
+    write_config(cfg, fix, footage, mode, out, zoom, graphics, suggest, shot_type, transitions, sfx, extra)
     cmd = [sys.executable, os.path.join(code_dir, "autocut.py"), "-c", cfg]
     if mode == "short":
         cmd += ["--storyboard", storyboard]
@@ -587,7 +590,8 @@ def revisi_check(fix):
     for mode in ("short", "long"):
         rd = os.path.join(WORK, "revisi", mode)
         shutil.rmtree(rd, ignore_errors=True)
-        out = run(ROOT, mode, rd, fix, zoom=True, graphics=mode == "short", transitions=d, sfx=sx)
+        out = run(ROOT, mode, rd, fix, zoom=True, graphics=mode == "short", transitions=d, sfx=sx,
+                  extra={"style": {"library_dir": os.path.join(WORK, "revisi", "lib_" + mode).replace("\\", "/")}})
         orig = [x for x in os.listdir(out) if x.lower().endswith(".xml")][0]
         h0 = hashlib.md5(open(os.path.join(out, orig), "rb").read()).hexdigest()
         cfg = load_config(os.path.join(rd, "config.yaml"))
@@ -721,6 +725,68 @@ def revisi_check(fix):
         print("  revisi: " + e)
     print(f"  revisi (buat ulang identik, klip/transisi/SFX/zoom/larang klip/pertanyaan): {'OK' if not errs else 'GAGAL'}"
           f"  [{', '.join(f'{k} {v}' for k, v in res.items())}]")
+    return not errs
+
+
+def learn_check(fix):
+    """R4: larangan klip permanen + belajar dari revisi (revisi.learn)."""
+    sys.path.insert(0, ROOT)
+    from autocut_lib import revisi
+    from autocut_lib.config import load_config
+    errs = []
+    d, sx = make_transition_assets(), make_sfx_assets()
+    rd = os.path.join(WORK, "revisi_learn")
+    lib = os.path.join(WORK, "revisi_learn_lib")
+    shutil.rmtree(lib, ignore_errors=True)
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    out = run(ROOT, "long", rd, fix, transitions=d, sfx=sx,
+              extra={"style": {"library_dir": lib.replace("\\", "/")}, "revisi": {"learn": True}})
+
+    def cli(*a):
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "autocut.py"), "-c", os.path.join(rd, "config.yaml"), *a],
+                           cwd=rd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+        if r.returncode != 0:
+            errs.append(f"{a}: gagal\n{(r.stdout + r.stderr)[-1500:]}")
+        return r.stdout
+    cfg = load_config(os.path.join(rd, "config.yaml"))
+    s1 = revisi.load_state(out)
+    cli("--yes", "--revise", "ganti shot #3 jadi close up layar belakang")
+    L = json.load(open(os.path.join(lib, "learned.json"), encoding="utf-8")) if os.path.exists(os.path.join(lib, "learned.json")) else {}
+    cors = (L.get("corrections") or {}).get("revisi:Tes long", [])
+    if len(cors) != 1 or cors[0]["vo"] != s1["shots"][2]["text"][:160] or "close up" not in cors[0]["editor_desc"]:
+        errs.append(f"koreksi dari revisi tidak tercatat benar: {cors}")
+    from autocut_lib.learn import StyleGuide
+    if not StyleGuide(cfg, "h").corrections_for(s1["shots"][2]["text"]):
+        errs.append("koreksi dari revisi tidak terbaca StyleGuide (pemilih shot video panjang)")
+    if revisi.suggestions(cfg):
+        errs.append("saran default muncul sebelum ada pola")
+    cli("--yes", "--revise", "sfx terlalu keras")
+    cli("--yes", "--revise", "sfx terlalu keras")
+    cli("--yes", "--revise", "transisinya kebanyakan")
+    cli("--yes", "--revise", "transisinya kebanyakan")
+    sg = {x["kind"]: x for x in revisi.suggestions(cfg)}
+    if (sg.get("sfx_gain") or {}).get("delta") != -4 or sg["sfx_gain"]["config"]["sfx"]["level_db"] != -16:
+        errs.append(f"saran volume SFX salah: {sg.get('sfx_gain')}")
+    if (sg.get("frequency") or {}).get("value") != "jarang":
+        errs.append(f"saran frekuensi salah: {sg.get('frequency')}")
+    revisi.clear_pref(cfg, "sfx_gain")
+    if any(x["kind"] == "sfx_gain" for x in revisi.suggestions(cfg)):
+        errs.append("saran volume SFX tidak hilang setelah diabaikan")
+    ban = revisi.load_state(out)["shots"][0]
+    cli("--yes", "--revise", f"jangan pakai klip {ban['clip']} selamanya")
+    bl = revisi.blocklist(cfg)
+    if len(bl) != 1 or next(iter(bl.values()))["path"] != ban["path"]:
+        errs.append(f"larangan permanen tidak tersimpan: {bl}")
+    log = cli()                                   # proses AutoCut biasa lagi
+    plan = json.load(open(os.path.join(out, "plan.json"), encoding="utf-8"))
+    if any(x["path"] == ban["path"] for x in plan["shots"]) or "daftar larangan permanen" not in log:
+        errs.append("proses berikutnya masih memakai klip yang dilarang selamanya")
+    if not revisi.unblock_clip(cfg, next(iter(bl))) or revisi.blocklist(cfg):
+        errs.append("larangan permanen tidak bisa dihapus")
+    for e in errs:
+        print("  belajar: " + e)
+    print(f"  revisi R4 (koreksi -> learned.json/StyleGuide, saran default SFX & frekuensi, larangan permanen): "
+          f"{'OK' if not errs else 'GAGAL'}")
     return not errs
 
 
@@ -1127,6 +1193,7 @@ def main():
             zoom_ok = transitions_check(fix) and zoom_ok
             zoom_ok = frequency_check(fix) and zoom_ok
             zoom_ok = revisi_check(fix) and zoom_ok
+            zoom_ok = learn_check(fix) and zoom_ok
             zoom_ok = sfx_check(fix) and zoom_ok
     finally:
         cleanup_ref(tmp)
