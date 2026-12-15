@@ -32,6 +32,7 @@ diubah dicatat (revisi_prefs.json) -> saran "jadikan default" di panel kalau pol
 import copy
 import datetime
 import json
+import time
 import os
 import re
 
@@ -274,7 +275,12 @@ transisi, atau waktu yang tidak ada di KONTEKS.
 Rujukan: shot "#7" (nomor shot), waktu sequence dalam detik ("12.5"; "detik 12" = "12"), baris storyboard "S3",
 klip "C5", transisi "T2". SFX: "all", "T2" (SFX transisi), "S5" (SFX grafis baris S5), atau waktu.
 Operasi:
-- {{"op":"replace_shot","ref":"#7","want":"deskripsi footage yang diinginkan","clip":"C5 (opsional, kalau user menyebut klip)"}}
+- {{"op":"replace_shot","ref":"#7","want":"deskripsi VISUAL footage yang diinginkan","avoid":"(opsional) yang tidak
+    diinginkan","clip":"C5 (HANYA kalau user menyebut klipnya)"}}
+    want: konkret + sinonim, mis. "dus/kotak kemasan hitam bertulisan POCO X8, tampak luar, belum dibuka". Kalau user
+    hanya bilang shot itu salah ("ini bukan dus, ini aplikasi kamera"), want = apa yang SEHARUSNYA tampil (dari VO
+    shot itu + percakapan sebelumnya) dan avoid = yang salah. Klip dipilih SESUDAHNYA oleh AI yang melihat gambar:
+    di reply JANGAN sebut nomor klip/nama file pengganti, cukup apa yang dicari.
 - {{"op":"shift_shot","ref":"#7","by_sec":2}}   (bagian lain dari klip yang sama; by_sec opsional)
 - {{"op":"ban_clip","clip":"C5","scope":"proyek"}}   (klip jangan dipakai lagi; scope "selamanya" HANYA kalau
     user bilang selamanya / di semua video / jangan pernah)
@@ -308,11 +314,17 @@ END_REQUEST
 Jawab HANYA JSON: {{"reply":"1-2 kalimat bahasa Indonesia untuk user","ops":[...]}}"""
 
 
-def ask(cfg, st, text, catalog=None):
+def ask(cfg, st, text, catalog=None, history=()):
     from . import providers
     from .util import extract_json
     kinds = sorted({x["category"] for x in st.get("transitions") or []}) or ["(lihat folder transisi)"]
-    prompt = PROMPT.format(context=context(st, catalog), kinds=", ".join(kinds),
+    hist = [h for h in history if not h.get("cancelled")][-5:]
+    ctx = context(st, catalog)
+    if hist:
+        ctx += "\nPERCAKAPAN SEBELUMNYA (lama -> baru; nomor klip bisa sudah berubah, lihat SHOTS):\n" + "\n".join(
+            f"- user: {h['text'][:200]} => {'; '.join(h.get('changes') or [])[:220] or (h.get('problems') or ['-'])[0][:160]}"
+            for h in hist)
+    prompt = PROMPT.format(context=ctx, kinds=", ".join(kinds),
                            request=json.dumps({"text": text}, ensure_ascii=False))
     prov = providers.make(cfg["ai"]["planner"], cfg["api_keys"])
     data = extract_json(prov.chat("Jawab hanya JSON.", prompt, max_tokens=1500))
@@ -406,11 +418,12 @@ def _tokens(text, extra):
     return {w for w in normalize_words(text or "") if len(w) > 2 and w not in STOP} | padanan.tags(text or "", extra)
 
 
-def _pick(rc, st, cat, i, want, clip=None, same_clip=False, by_sec=None):
-    """Pilih (cid, momen, src_in, skor-cocok) untuk shot i. Hasil None kalau tak ada yang muat."""
+def _scored(rc, st, cat, i, want, clip=None, same_clip=False, by_sec=None, exclude=(), at_t=None, idf=None,
+            used_pen=0.4):
+    """Semua (key, cid, momen, kw) yang muat untuk shot i, urut dari skor tertinggi."""
     from .planner import _matches
     from .shottype import wanted
-    from .signals import best_window, window_mean
+    from .signals import window_mean
     from .export_xml import resolve_format
     s = st["shots"][i]
     L = s["rec_out"] - s["rec_in"]
@@ -420,9 +433,8 @@ def _pick(rc, st, cat, i, want, clip=None, same_clip=False, by_sec=None):
     w, h, _ = resolve_format(rc, list(st["clips"].values()))
     target_o = "v" if h > w else ("h" if w > h else "sq")
     only = str(rc["sequence"].get("orientation_match", "prefer")).lower() == "only"
-    skip_head = float(rc["index"].get("skip_head", 0.3))
     used = {x["clip"] for k, x in enumerate(st["shots"]) if k != i}
-    best = None
+    res = []
     for cid, c in cat.items():
         if clip and cid != clip:
             continue
@@ -430,29 +442,51 @@ def _pick(rc, st, cat, i, want, clip=None, same_clip=False, by_sec=None):
             continue
         if not clip and not same_clip and (cid in st["bans"] or cid == s["clip"]):
             continue
+        bad = [t for c_, t in exclude if c_ == cid]
         if c.get("duration", 0) < L + 0.1:
             continue
         if only and not clip and not _matches(c.get("orient", "h"), target_o):
             continue
         ctext = f"{c.get('rel', '')} {c.get('summary', '')}"
         for m in c.get("moments") or [{"t": 0.0, "desc": c.get("rel", ""), "thumb": None}]:
+            if at_t is not None and abs(m["t"] - at_t) > 0.01:
+                continue
+            if bad and at_t is None and any(abs(m["t"] - t) < L + 2 for t in bad):
+                continue
             if same_clip:
                 if by_sec is None and abs(m["t"] - s["src_in"]) < L + 0.5:
                     continue
             u = window_mean(c["_u"], m["t"] - 0.25, 1.0) if c.get("_u") is not None and len(c["_u"]) else 1.0
             if u < 0.25 and not clip:
                 continue
-            kw = len(want_t & _tokens(m["desc"] + " " + ctext, extra)) / max(1, len(want_t))
+            hit = want_t & _tokens(m["desc"] + " " + ctext, extra)
+            if idf is None:
+                kw = len(hit) / max(1, len(want_t))
+            else:                              # kata yang jarang di katalog lebih menentukan
+                kw = sum(idf.get(t, 0) for t in hit) / max(1e-6, sum(idf.get(t, 0) for t in want_t))
             sc = kw + (0.5 if c.get("shot_type") in want_st else 0) + 0.3 * u \
-                - (0.4 if cid in used else 0) - (0.5 if not _matches(c.get("orient", "h"), target_o) else 0)
+                - (used_pen if cid in used else 0) - (0.5 if not _matches(c.get("orient", "h"), target_o) else 0)
             if same_clip and by_sec is not None:
                 sc = -abs(m["t"] - (s["src_in"] + by_sec))
-            key = (round(sc, 4), -int(cid[1:]), -m["t"])
-            if best is None or key > best[0]:
-                best = (key, cid, m, kw)
-    if best is None:
+            res.append(((round(sc, 4), -int(cid[1:]), -m["t"]), cid, m, kw))
+    res.sort(key=lambda x: x[0], reverse=True)
+    return res
+
+
+def _pick(rc, st, cat, i, want, clip=None, same_clip=False, by_sec=None, exclude=(), at_t=None):
+    """Pilih (cid, momen, src_in, skor-cocok, kelayakan) untuk shot i. Hasil None kalau tak ada yang muat."""
+    lst = _scored(rc, st, cat, i, want, clip, same_clip, by_sec, exclude, at_t)
+    if not lst:
         return None
-    _, cid, m, kw = best
+    _, cid, m, kw = lst[0]
+    return _finish(rc, st, cat, i, cid, m, kw, same_clip, by_sec)
+
+
+def _finish(rc, st, cat, i, cid, m, kw, same_clip=False, by_sec=None):
+    from .signals import best_window, window_mean
+    s = st["shots"][i]
+    L = s["rec_out"] - s["rec_in"]
+    skip_head = float(rc["index"].get("skip_head", 0.3))
     c = cat[cid]
     if same_clip and by_sec is not None:
         t0 = s["src_in"] + by_sec
@@ -463,6 +497,118 @@ def _pick(rc, st, cat, i, want, clip=None, same_clip=False, by_sec=None):
         src_in = max(0.0, min(m["t"], c["duration"] - L - 0.05))
     u = window_mean(c["_u"], src_in, L) if c.get("_u") is not None and len(c["_u"]) else None
     return cid, m, round(src_in, 3), kw, u
+
+
+PICK_PROMPT = """TASK:PICK_SHOT
+Kamu editor video. User minta shot #{n} diganti. VO shot itu: "{vo}".
+Kalimat user: "{text}"
+Footage yang dicari: "{want}"{avoid}{rejected}
+Ada {k} gambar kandidat, urut 1..{k} (satu frame per kandidat; deskripsi otomatis, bisa salah):
+{lines}
+LIHAT GAMBARNYA. Pilih SATU yang benar-benar menampilkan footage yang dicari. Kalau tidak ada yang sesuai, pick = 0
+(lebih baik jujur daripada memilih yang salah).
+Jawab HANYA JSON: {{"pick": nomor, "why": "apa yang terlihat di gambar itu (singkat)", "confidence": 0-1}}"""
+
+
+_IDF = {}
+
+
+def _idf(cat, extra):
+    """Bobot kata (log N/df) dari semua deskripsi momen di katalog (cache per katalog)."""
+    import math
+    key = id(cat)
+    if key not in _IDF:
+        df, n = {}, 0
+        for c in cat.values():
+            ctext = f"{c.get('rel', '')} {c.get('summary', '')}"
+            for m in c.get("moments") or []:
+                n += 1
+                for t in _tokens(m["desc"] + " " + ctext, extra):
+                    df[t] = df.get(t, 0) + 1
+        _IDF.clear()
+        _IDF[key] = {t: math.log((n + 1) / (d + 0.5)) for t, d in df.items()}
+    return _IDF[key]
+
+
+def _rejected(s):
+    """Momen yang sudah ditolak user untuk shot ini: [(klip, detik sumber)]."""
+    return [tuple(x) for x in s.get("rejected") or [] if isinstance(x, (list, tuple)) and len(x) == 2]
+
+
+def _vision_resolve(rc, st, cat, i, o, text):
+    """replace_shot tanpa klip -> kode menyaring kandidat, AI vision memilih dengan melihat thumbnail."""
+    from . import providers
+    from .util import extract_json
+    s = st["shots"][i]
+    want = str(o.get("want") or "").strip() or s.get("shot") or s.get("text", "")
+    rejected = _rejected(s)
+    idf = _idf(cat, rc.get("padanan") or [])
+    lst = _scored(rc, st, cat, i, want, exclude=rejected, idf=idf, used_pen=0.15)
+    # bagian lain klip yang sama juga kandidat (mis. dus baru terlihat di menit berikutnya)
+    lst = sorted(lst + _scored(rc, st, cat, i, want, same_clip=True, exclude=rejected, idf=idf, used_pen=0.15),
+                 key=lambda x: x[0], reverse=True)
+    lst = [x for x in lst if x[2].get("thumb") and os.path.exists(x[2]["thumb"])]
+    k_max = int((rc.get("revisi") or {}).get("candidates", 16))
+    per_clip = {}
+    for x in lst:
+        per_clip.setdefault(x[1], []).append(x)
+    clips = sorted(per_clip, key=lambda cid: per_clip[cid][0][0], reverse=True)[:8]
+    cands = []
+    for rnd in range(3):                   # putaran: momen terbaik tiap klip teratas, lalu momen ke-2, ke-3
+        for cid in clips:
+            got = [c for c in cands if c[0] == cid]
+            if len(got) != rnd:
+                continue
+            for x in per_clip[cid]:
+                if all(abs(x[2]["t"] - g[1]["t"]) >= 6 for g in got):
+                    cands.append((cid, x[2], x[3], x[0]))
+                    break
+    cands = [(cid, m, kw) for cid, m, kw, key in sorted(cands, key=lambda c: c[3], reverse=True)[:k_max]]
+    base = {"op": "replace_shot", "ref": f"#{i + 1}", "want": want}
+    if not cands:
+        return base
+    rej = [f"{c} detik {t:.1f} ({(cat.get(c) or {}).get('rel', '')})" for c, t in rejected]
+    rej.append(f"{s['clip']} detik {s['src_in']:.1f} (yang sekarang dipakai: {s.get('desc', '')[:90]})")
+    prompt = PICK_PROMPT.format(
+        n=i + 1, vo=s.get("text", "")[:160], text=text[:300], want=want[:200],
+        avoid=f"\nJANGAN: \"{o['avoid']}\"" if o.get("avoid") else "",
+        rejected=("\nSudah ditolak user untuk shot ini (jangan pilih yang serupa): " + "; ".join(rej)) if rej else "",
+        k=len(cands), lines="\n".join(f"{n}. {cid} {cat[cid].get('rel', '')} detik {m['t']:.1f}: {m['desc'][:110]}"
+                                      for n, (cid, m, kw) in enumerate(cands, 1)))
+    try:
+        prov = providers.make(rc["ai"]["planner"], rc["api_keys"])
+        log(f"    Memilih footage untuk shot #{i + 1} dari {len(cands)} kandidat (AI melihat gambar)...")
+        d = extract_json(prov.chat("Jawab hanya JSON.", prompt, [m["thumb"] for _, m, _ in cands], max_tokens=300))
+        n = int(d.get("pick") or 0)
+        conf = float(d.get("confidence") if d.get("confidence") is not None else 0.5)
+        why = str(d.get("why") or "").strip()
+    except Exception as e:
+        warn(f"Pilih footage dengan gambar gagal ({e}); pakai kecocokan kata")
+        return base
+    if n < 1 or n > len(cands) or conf < 0.35:
+        return {**base, "_none": why or "tidak ada kandidat yang sesuai"}
+    cid, m, kw = cands[n - 1]
+    return {**base, "clip": cid, "at_t": m["t"], "why": why, "conf": round(conf, 2), "thumb": m.get("thumb"),
+            "_vision": True}
+
+
+def resolve_picks(rc, st, cat, ops, text):
+    """Ganti replace_shot (tanpa klip) dengan pilihan AI yang melihat thumbnail. Hasil ops baru (tetap)."""
+    if not (rc.get("revisi") or {}).get("vision", True):
+        return ops
+    out = []
+    for o in ops:
+        if o.get("op") != "replace_shot" or o.get("clip") or o.get("_vision") or o.get("_none"):
+            out.append(o)
+            continue
+        try:
+            idx = shot_idx(st, o.get("ref"))
+        except Exception:
+            out.append(o)
+            continue
+        for i in idx:
+            out.append(_vision_resolve(rc, st, cat, i, {**o, "ref": f"#{i + 1}"}, text))
+    return out
 
 
 def _set_shot(st, cat, i, pick, reason):
@@ -822,7 +968,8 @@ def learn_from(cfg, before, after, prop):
     want = " ".join(str(o.get("want") or "") for o in prop["ops"] if o.get("op") == "replace_shot").strip()
     cors = []
     for a, b in zip(before["shots"], after["shots"]):
-        if a["clip"] == b["clip"] or b.get("how") != "revisi" or not a.get("text"):
+        same = a["clip"] == b["clip"] and abs(a["src_in"] - b["src_in"]) < 0.05
+        if same or b.get("how") != "revisi" or not a.get("text"):
             continue
         c = after["clips"].get(b["clip"]) or {}
         cors.append({"vo": a["text"][:160], "ai_desc": a.get("desc", "")[:180], "ai_clip": os.path.basename(a["path"]),
@@ -905,6 +1052,9 @@ def apply(rc, st, ops, cat=None):
                         _set_shot(st, cat, i, pk, "revisi: bagian lain klip yang sama")
                         changes.append(f"shot #{i + 1} ({_tc(s['rec_in'])}): {s['clip']} detik {a:.1f} → {s['src_in']:.1f}")
                         continue
+                    if o.get("_none"):
+                        raise RevisiError(f"shot #{i + 1}: footage '{o.get('want', '')}' tidak ditemukan di katalog "
+                                          f"({o['_none']}). Sebut klipnya (C#) atau jelaskan dengan kata lain")
                     clip = str(o.get("clip") or "").strip().upper() or None
                     if clip and clip not in cat:
                         hit = [k for k, c in cat.items() if clip.lower() in str(c.get("rel", "")).lower()]
@@ -912,11 +1062,19 @@ def apply(rc, st, ops, cat=None):
                             raise RevisiError(f"klip '{o.get('clip')}' tidak ada di katalog")
                         clip = hit[0]
                     want = str(o.get("want") or "").strip()
-                    pk = _pick(rc, st, cat, i, want or s.get("shot") or s.get("text", ""), clip=clip)
+                    pk = _pick(rc, st, cat, i, want or s.get("shot") or s.get("text", ""), clip=clip,
+                               exclude=_rejected(s), at_t=o.get("at_t"))
+                    if not pk and o.get("at_t") is not None:
+                        pk = _pick(rc, st, cat, i, want, clip=clip)
                     if not pk:
                         raise RevisiError(f"shot #{i + 1}: tidak ada klip lain yang muat ({s['rec_out'] - s['rec_in']:.1f} dtk)")
+                    old_in = s["src_in"]
                     old = _set_shot(st, cat, i, pk, "revisi: " + (want or "klip lain"))
-                    note = "" if clip or not want or pk[3] > 0 else f" (tidak ada yang cocok dengan '{want}', dipilih yang terdekat)"
+                    s.setdefault("rejected", []).append([old, round(old_in, 2)])
+                    if o.get("_vision"):
+                        note = f" — terlihat: {o['why']}" if o.get("why") else ""
+                    else:
+                        note = "" if clip or not want or pk[3] > 0 else f" (tidak ada yang cocok dengan '{want}', dipilih yang terdekat)"
                     changes.append(f"shot #{i + 1} ({_tc(s['rec_in'])}): {old} → {s['clip']} {s['rel']} "
                                    f"detik {s['src_in']:.1f}{note}")
             elif op == "ban_clip":
@@ -936,7 +1094,7 @@ def apply(rc, st, ops, cat=None):
                                + f" ({len(hits)} shot diganti)")
                 for i in hits:
                     s = st["shots"][i]
-                    pk = _pick(rc, st, cat, i, s.get("shot") or s.get("text", ""))
+                    pk = _pick(rc, st, cat, i, s.get("shot") or s.get("text", ""), exclude=_rejected(s))
                     if not pk:
                         problems.append(f"shot #{i + 1}: tidak ada pengganti untuk {cid}")
                         continue
@@ -1081,7 +1239,19 @@ def _render_changed(rc, st, w, h, out):
     gdir = os.path.join(out, "graphics")
     os.makedirs(gdir, exist_ok=True)
     log("    Render grafis yang berubah:")
-    br = Browser(exe)
+    br = None
+    for attempt in range(2):                 # Chrome headless kadang gagal start sekali (PC sibuk)
+        try:
+            br = Browser(exe)
+            break
+        except Exception as e:
+            warn(f"Chrome/Edge gagal dibuka ({e})" + ("; mencoba lagi" if attempt == 0 else ""))
+            time.sleep(1.5)
+    if br is None:
+        for g in todo:
+            for k in ("file", "clip", "png"):
+                g.pop(k, None)
+        return ["Chrome/Edge gagal dibuka: grafis yang diubah tidak dirender (hanya marker), coba revisi lagi"]
     try:
         for g in todo:
             name = f"{g['row']}_{g['type']}"
@@ -1178,7 +1348,8 @@ def propose(cfg, root, text):
     st = load_state(root)
     rc = _run_cfg(cfg, st)
     cat = catalog(rc, st)
-    res = ask(rc, st, text, cat)
+    res = ask(rc, st, text, cat, history=read_json(_chat_path(root), []) or [])
+    res["ops"] = resolve_picks(rc, st, cat, res["ops"], text)
     preview = copy.deepcopy(st)
     changes, problems, answers = apply(rc, preview, res["ops"], cat)
     return {"base": st["rev"], "text": text, "reply": res["reply"], "ops": res["ops"], "changes": changes,
@@ -1253,6 +1424,14 @@ def info(root, url=None, cfg=None):
         s = read_json(os.path.join(revs[n], STATE)) or {}
         versions.append({"rev": n, "xml": s.get("xml"), "report": os.path.join(revs[n], "laporan.html"),
                          "note": made.get(n, "")})
+    def pics(h):
+        if not h:
+            return h
+        h = dict(h)
+        h["pics"] = [{"label": f"{o['ref']} → {o['clip']}", "url": url(o["thumb"])}
+                     for o in h.get("ops") or [] if o.get("thumb") and os.path.exists(o["thumb"])]
+        return h
+    hist = [pics(h) for h in hist]
     locks = set(st.get("locks") or [])
     shots = [{"n": i + 1, "rec_in": s["rec_in"], "rec_out": s["rec_out"], "row": s.get("storyboard"),
               "clip": s["clip"], "rel": s.get("rel"), "desc": s.get("desc", ""), "text": s.get("text", ""),
@@ -1270,7 +1449,7 @@ def info(root, url=None, cfg=None):
     return {"available": True, "rev": st["rev"], "mode": st["mode"], "name": st["base_name"], "root": root,
             "duration": max((s["rec_out"] for s in st["shots"]), default=0), "versions": versions,
             "shots": shots, "transitions": trans, "graphics": gr, "bans": st.get("bans") or [],
-            "chat": hist[-60:], "pending": read_json(os.path.join(root, REV_DIR, "pending.json")),
+            "chat": hist[-60:], "pending": pics(read_json(os.path.join(root, REV_DIR, "pending.json"))),
             "perm_bans": [{"key": k, **v} for k, v in sorted(blocklist(cfg).items(), key=lambda kv: kv[1]["date"])]
             if cfg else [], "learn": bool((cfg or {}).get("revisi", {}).get("learn")),
             "suggestions": suggestions(cfg) if cfg and (cfg.get("revisi") or {}).get("learn") else []}

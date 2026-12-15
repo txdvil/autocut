@@ -102,6 +102,8 @@ summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
 .rinput{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
 .rinput textarea{flex:1;resize:none;height:56px;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:7px;padding:8px 10px;font:inherit}
 .rnote{font-size:12px;color:var(--muted);margin-top:8px}
+.rpics{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.rpics figure{margin:0}.rpics img{width:150px;border-radius:6px;display:block}
+.rpics figcaption{font-size:11px;color:var(--muted);margin-top:2px}
 .rsug{background:#2d2a17;border:1px solid #5a4f1f;color:#f3e3a6}
 .rban{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted);margin:3px 4px}
 .rban button{padding:1px 7px;font-size:11px}
@@ -781,6 +783,7 @@ function bot(h){ const ch=h.changes||[], pr=h.problems||[], an=h.answers||[];
   let b=h.reply?esc(h.reply):""; 
   an.forEach(a=>b+=`${b?"\n":""}${esc(a)}`);
   if(ch.length) b+=`<ul>${ch.map(c=>`<li>${esc(c)}</li>`).join("")}</ul>`;
+  if((h.pics||[]).length) b+=`<div class="rpics">${h.pics.map(p=>`<figure><img src="${p.url}" loading="lazy"><figcaption>${esc(p.label)}</figcaption></figure>`).join("")}</div>`;
   if(pr.length) b+=`<ul>${pr.map(c=>`<li class="warn">⚠ ${esc(c)}</li>`).join("")}</ul>`;
   return b||"(tidak ada jawaban)" }
 function renderChat(r){

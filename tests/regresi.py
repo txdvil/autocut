@@ -44,7 +44,9 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
       proses AutoCut baru mengarsipkan revisi lama, grafis (ubah teks -> render ulang hanya yang berubah, tampilkan
       yang dibatalkan, geser + SFX ikut, hapus, peringatan angka tidak ada di VO)
   7j. revisi R4 (style_library terpisah): klip pengganti -> koreksi di learned.json (terbaca StyleGuide), saran
-      "jadikan default" volume SFX & frekuensi setelah 2x, larangan klip selamanya -> proses berikutnya tanpa klip itu
+      "jadikan default" volume SFX & frekuensi setelah 2x, larangan klip selamanya -> proses berikutnya tanpa klip itu;
+      ganti shot lewat AI yang melihat thumbnail, klip yang ditolak diingat per shot, "tidak ditemukan" tanpa versi
+      baru, thumbnail di riwayat chat, riwayat chat masuk prompt
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -611,8 +613,8 @@ def revisi_check(fix):
             if s2["rev"] != 2:
                 errs.append(f"short: rev2 tidak dibuat (rev {s2['rev']})")
             else:
-                if s2["shots"][1]["clip"] == s1["shots"][1]["clip"]:
-                    errs.append("short: shot #2 tidak berganti klip")
+                if (s2["shots"][1]["clip"], s2["shots"][1]["src_in"]) == (s1["shots"][1]["clip"], s1["shots"][1]["src_in"]):
+                    errs.append("short: shot #2 tidak berganti footage")
                 if any(a["clip"] != b["clip"] for k, (a, b) in enumerate(zip(s1["shots"], s2["shots"])) if k != 1):
                     errs.append("short: shot lain ikut berubah")
                 if any((a["rec_in"], a["rec_out"]) != (b["rec_in"], b["rec_out"]) for a, b in zip(s1["shots"], s2["shots"])):
@@ -772,6 +774,45 @@ def learn_check(fix):
     revisi.clear_pref(cfg, "sfx_gain")
     if any(x["kind"] == "sfx_gain" for x in revisi.suggestions(cfg)):
         errs.append("saran volume SFX tidak hilang setelah diabaikan")
+    # pilih footage pengganti dengan gambar (v0.9.25): kandidat -> AI vision, klip yang ditolak diingat per shot
+    st0 = revisi.load_state(out)
+    first = [st0["shots"][1]["clip"], round(st0["shots"][1]["src_in"], 2)]
+    cli("--yes", "--revise", "ganti shot #2 jadi close up layar")
+    h = json.load(open(os.path.join(out, "revisi", "chat.json"), encoding="utf-8"))[-1]
+    o = h["ops"][0]
+    if not (o.get("_vision") and o.get("thumb") and o.get("at_t") is not None) or "terlihat:" not in " ".join(h["changes"]):
+        errs.append(f"replace_shot tidak lewat pilihan dengan gambar: {o} {h['changes']}")
+    cli("--yes", "--revise", "ganti shot #2 jadi close up layar")
+    cli("--yes", "--revise", "ganti shot #2 jadi close up layar")
+    s2 = revisi.load_state(out)["shots"][1]
+    L2 = s2["rec_out"] - s2["rec_in"]
+    rj = s2.get("rejected") or []
+    if first not in rj or len(rj) != 3 or any(c == s2["clip"] and abs(t - s2["src_in"]) < L2 + 2 for c, t in rj) \
+            or len({tuple(x) for x in rj}) != 3:
+        errs.append(f"momen yang ditolak tidak diingat: sekarang {s2['clip']}@{s2['src_in']}, ditolak {rj}")
+    n_rev = revisi.load_state(out)["rev"]
+    cli("--yes", "--revise", "ganti shot #2 jadi zzz")
+    h = json.load(open(os.path.join(out, "revisi", "chat.json"), encoding="utf-8"))[-1]
+    if revisi.load_state(out)["rev"] != n_rev or "tidak ditemukan" not in " ".join(h.get("problems") or []):
+        errs.append(f"footage tidak cocok tetap dipasang / tanpa pesan: {h.get('problems')}")
+    inf = revisi.info(out)
+    if not any(x.get("pics") for x in inf["chat"]):
+        errs.append("thumbnail klip pengganti tidak ada di riwayat chat")
+    from autocut_lib import providers as P
+    seen = {}
+    orig = P.Mock.chat if hasattr(P, "Mock") else None
+    if orig:
+        def spy(self, system, prompt, images=None, max_tokens=2000):
+            if "TASK:REVISE" in prompt:
+                seen["p"] = prompt
+            return orig(self, system, prompt, images, max_tokens)
+        P.Mock.chat = spy
+        try:
+            revisi.propose(cfg, out, "kenapa shot #2 begitu?")
+        finally:
+            P.Mock.chat = orig
+        if "PERCAKAPAN SEBELUMNYA" not in seen.get("p", "") or "zzz" not in seen.get("p", ""):
+            errs.append("riwayat chat tidak masuk ke prompt revisi")
     ban = revisi.load_state(out)["shots"][0]
     cli("--yes", "--revise", f"jangan pakai klip {ban['clip']} selamanya")
     bl = revisi.blocklist(cfg)

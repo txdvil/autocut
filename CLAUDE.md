@@ -78,7 +78,7 @@ kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render gr
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
 di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7) · **v0.9.12** fase 2 bagian 1: `chapter` + `title_card`,
 `spec_card` (langkah 8a) · **v0.9.13** fase 2 lengkap: `compare_labels`, `bar_chart`, `highlight`,
-`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser. · **v0.9.21** chatbot revisi tahap R1 (CLI `--revise`). · **v0.9.22** panel chat Revisi di aplikasi (R2). · **v0.9.23** revisi grafis + jawaban lebih kaya (R3). · **v0.9.24** larangan klip permanen + belajar dari revisi (R4).
+`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser. · **v0.9.21** chatbot revisi tahap R1 (CLI `--revise`). · **v0.9.22** panel chat Revisi di aplikasi (R2). · **v0.9.23** revisi grafis + jawaban lebih kaya (R3). · **v0.9.24** larangan klip permanen + belajar dari revisi (R4). · **v0.9.25** chat revisi memilih shot pengganti dengan melihat thumbnail.
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -258,6 +258,15 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   `sfx.level_db/level_db_graphics` atau `transitions.frequency` ke config) / "Abaikan" (pola dihapus). Efek samping
   (larangan, belajar) hanya saat Terapkan, bukan saat usulan. Tes `learn_check` + revisi_check memakai
   style_library terpisah. **Seluruh tahap chatbot revisi (R1–R4) selesai.**
+  v0.9.25 (keluhan user: "#1 dus hitam" malah dapat klip aplikasi kamera/gaming): replace_shot tanpa klip →
+  `resolve_picks` saat usulan: kode menyaring ±16 kandidat (`_scored` dengan bobot IDF kata dari katalog,
+  penalti klip terpakai 0,15, maks 8 klip × 3 momen berjauhan ≥6 dtk, TERMASUK bagian lain klip yang sedang
+  dipakai), lalu AI `ai.planner` (TASK:PICK_SHOT) melihat thumbnail → pick/0 + why + confidence (<0,35 = tidak
+  ditemukan → tanpa versi baru). Op jadi tetap (`clip`, `at_t`, `why`, `thumb`) supaya Terapkan = usulan.
+  Momen yang diganti dicatat per shot `rejected: [[klip, detik]]` (dikecualikan ±durasi+2 dtk, bukan seluruh
+  klip). 5 riwayat chat terakhir masuk prompt TASK:REVISE; `want` konkret + sinonim, `avoid`. Panel: thumbnail
+  klip pengganti di chat. `revisi.vision: false` = cara lama (kata kunci). Render ulang grafis: Chrome dicoba 2×,
+  gagal → marker + peringatan (tidak crash). Dicek di proyek POCO X8: C1 detik 100.3 (dus hitam, conf 0,99).
   **Belum dicek di Premiere: XML revisi (nama sequence `<seq> revN`).**
 - Teks layar otomatis: render video transparan (ProRes 4444/PNG alpha) di track atas + ekspor SRT; usulan field
   `text_style`: "pop" (oranye #FF8A3D, outline gelap, font Anton, membesar 0,2 dtk) | "counter" | "box".
