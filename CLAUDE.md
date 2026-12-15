@@ -213,7 +213,8 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   user lalu menambah `sfx\popclicktick\` (8 Bubble_button 0,2–0,3 dtk + 2 rangkaian pop/click): v0.9.19 membuat
   subfolder yang NAMANYA MENGANDUNG nama jenis ikut melayani jenis itu (`sfx.kinds_of`).
   **Dicek di Premiere (file uji `projects/uji_premiere/out/Tes short.xml`): grafis V2, transisi V3, SFX A2 muncul
-  semua.** Belum dikonfirmasi: level volume SFX, transparansi/scale transisi, sinkron bunyi; belum dicoba proyek asli.
+  semua, volume SFX (Audio Levels) terbaca, transisi transparan & menutup penuh (scale Shorts), bunyi sinkron.**
+  Belum dicoba di proyek asli (footage + VO asli, nada VO dari Classai).
 - Teks layar otomatis: render video transparan (ProRes 4444/PNG alpha) di track atas + ekspor SRT; usulan field
   `text_style`: "pop" (oranye #FF8A3D, outline gelap, font Anton, membesar 0,2 dtk) | "counter" | "box".
   **Diperluas jadi fitur grafis: lihat `docs/autocut-spec/SPEC-grafis-autocut.md`** (field `graphic`, tipe grafis,
