@@ -33,6 +33,8 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
   7g. transisi (transitions.enabled): aset sintetis ber-alpha (glitch, light_leaks, shape + 1 tanpa alpha),
       profil tutupan, Shorts di batas baris (hook -> glitch), panjang di jeda VO dengan jarak minimal,
       track paling atas di XML, transitions_plan.json + laporan
+  7g2. frekuensi transisi: jarang <= sedang <= sering <= setiap_cut (Shorts & panjang), sering/setiap_cut memakai
+      cut di dalam baris, max_ratio membatasi jumlah
   7h. SFX (sfx.enabled): aset sintetis (whoosh, glitch, pop, kecewa, meme yang tidak dipetakan, file > 8 dtk),
       profil puncak, glitch -> SFX glitch, puncak SFX tepat di titik potong / momen kunci grafis, nada VO (mock:
       kekurangan -> kecewa -> folder kecewa), track audio + Audio Levels, sfx_plan.json + laporan
@@ -138,7 +140,10 @@ def write_config(path, fix, footage, mode, out, zoom=False, graphics=False, sugg
     if shot_type:
         cfg["index"] = {"shot_type": True}
     if transitions:
-        cfg["transitions"] = {"enabled": True, "folder": p(transitions)}
+        if isinstance(transitions, tuple):
+            cfg["transitions"] = {"enabled": True, "folder": p(transitions[0]), **transitions[1]}
+        else:
+            cfg["transitions"] = {"enabled": True, "folder": p(transitions)}
     if sfx:
         cfg["sfx"] = {"enabled": True, "folder": p(sfx)}
     with open(path, "w", encoding="utf-8") as f:
@@ -517,6 +522,35 @@ def make_sfx_assets():
                         os.path.join(d, sub, name + ".wav")], check=True)
     open(os.path.join(d, "ok.txt"), "w").write("ok")
     return d
+
+
+def frequency_check(fix):
+    errs, res = [], {}
+    d = make_transition_assets()
+    for mode in ("short", "long"):
+        for f, extra in (("jarang", {}), ("sedang", {}), ("sering", {}), ("setiap_cut", {}),
+                         ("setiap_cut+30%", {"max_ratio": 0.3})):
+            out = run(ROOT, mode, os.path.join(WORK, "freq", mode, f.replace("+", "_").replace("%", "")), fix,
+                      transitions=(d, {"frequency": f.split("+")[0], **extra}))
+            plan = json.load(open(os.path.join(out, "transitions_plan.json"), encoding="utf-8"))
+            shots = json.load(open(os.path.join(out, "plan.json"), encoding="utf-8"))["shots"]
+            res[(mode, f)] = plan
+            if any(a["end"] > b["start"] + 1e-6 for a, b in zip(plan, plan[1:])):
+                errs.append(f"{mode} {f}: transisi bertumpuk")
+        n = [len(res[(mode, f)]) for f in ("jarang", "sedang", "sering", "setiap_cut")]
+        if not n[0] <= n[1] <= n[2] <= n[3] or n[3] <= n[1]:
+            errs.append(f"{mode}: jumlah per frekuensi tidak naik {n}")
+        cuts = sum(1 for a, b in zip(shots, shots[1:]) if abs(a["rec_out"] - b["rec_in"]) < 0.02)
+        if len(res[(mode, "setiap_cut+30%")]) > round(0.3 * cuts):
+            errs.append(f"{mode}: max_ratio 0.3 dari {cuts} cut tapi {len(res[(mode, 'setiap_cut+30%')])} transisi")
+        res[mode] = n
+    if not any("cut dalam baris" in x["reason"] for x in res[("short", "setiap_cut")]):
+        errs.append("short setiap_cut: tidak ada cut dalam baris")
+    for e in errs:
+        print("  frekuensi: " + e)
+    print(f"  frekuensi transisi (jarang/sedang/sering/setiap_cut, max_ratio): {'OK' if not errs else 'GAGAL'}"
+          f"  [short {res.get('short')}, long {res.get('long')}]")
+    return not errs
 
 
 def sfx_check(fix):
@@ -920,6 +954,7 @@ def main():
             zoom_ok = phase3_check(fix) and zoom_ok
             zoom_ok = shot_type_check(fix) and zoom_ok
             zoom_ok = transitions_check(fix) and zoom_ok
+            zoom_ok = frequency_check(fix) and zoom_ok
             zoom_ok = sfx_check(fix) and zoom_ok
     finally:
         cleanup_ref(tmp)

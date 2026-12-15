@@ -77,7 +77,7 @@ kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render gr
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
 di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7) · **v0.9.12** fase 2 bagian 1: `chapter` + `title_card`,
 `spec_card` (langkah 8a) · **v0.9.13** fase 2 lengkap: `compare_labels`, `bar_chart`, `highlight`,
-`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick).
+`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser.
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -215,6 +215,13 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   **Dicek di Premiere (file uji `projects/uji_premiere/out/Tes short.xml`): grafis V2, transisi V3, SFX A2 muncul
   semua, volume SFX (Audio Levels) terbaca, transisi transparan & menutup penuh (scale Shorts), bunyi sinkron.**
   Belum dicoba di proyek asli (footage + VO asli, nada VO dari Classai).
+  v0.9.20: `transitions.frequency` jarang | sedang (default = perilaku lama) | sering | setiap_cut (`transisi.FREQ`:
+  min_gap Shorts 8/4/2,5/0, panjang 30/12/6/0; target durasi makin pendek). sering/setiap_cut juga memakai cut DI
+  DALAM baris Shorts / di tengah kalimat (batas baris & akhir kalimat didahulukan; aturan hook/chapter/`transition`
+  storyboard hanya di batas baris; alasan "…, cut dalam baris"). `max_ratio` (0–1) = batas jumlah transisi terhadap
+  jumlah cut (transisi eksplisit storyboard tetap dipasang). `min_gap`/`target_sec` di config menang atas preset.
+  Aplikasi browser (bagian 3): centang Grafis, Transisi (frekuensi + batas %) + folder, Sound effect + folder.
+  Tes `frequency_check` (uji: short 2/3/5/5, panjang 1/2/4/14 dari 14 cut).
 - Teks layar otomatis: render video transparan (ProRes 4444/PNG alpha) di track atas + ekspor SRT; usulan field
   `text_style`: "pop" (oranye #FF8A3D, outline gelap, font Anton, membesar 0,2 dtk) | "counter" | "box".
   **Diperluas jadi fitur grafis: lihat `docs/autocut-spec/SPEC-grafis-autocut.md`** (field `graphic`, tipe grafis,

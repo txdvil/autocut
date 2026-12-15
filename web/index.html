@@ -202,6 +202,21 @@ summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
         <select id="zoom_dir"><option value="random">In/out acak</option><option value="in">Zoom in saja</option><option value="out">Zoom out saja</option></select>
       </div>
       <div class="hint">Zoom in / zoom out perlahan sepanjang durasi potongan, dipasang acak di sebagian klip (tidak berurutan). Zoom tidak pernah lebih kecil dari ukuran isi-penuh, jadi tidak ada garis hitam. Acakannya tetap sama untuk nama sequence yang sama.</div></div>
+    <div class="row"><label>Grafis (Shorts)</label>
+      <div class="inline"><label><input type="checkbox" id="gfx_on"> Motion graphic dari storyboard</label></div>
+      <div class="hint">Field <code>graphic</code> / <code>onscreen_text</code> di storyboard dirender jadi klip transparan di V2.</div></div>
+    <div class="row"><label>Transisi</label>
+      <div><div class="inline" style="align-items:center">
+        <label><input type="checkbox" id="tr_on"> Aktif</label>
+        <select id="tr_freq"><option value="sedang">Sedang (disarankan)</option><option value="jarang">Jarang</option><option value="sering">Sering</option><option value="setiap_cut">Setiap cut (yang muat)</option></select>
+        <select id="tr_ratio"><option value="">Tanpa batas jumlah</option><option value="0.1">Maks 10% cut</option><option value="0.2">Maks 20% cut</option><option value="0.3">Maks 30% cut</option><option value="0.5">Maks 50% cut</option></select>
+      </div>
+      <input id="tr_folder" placeholder="Folder aset transisi, mis. D:/Video 2026/1 Template Utama Full Review/Aset/transisi" style="margin-top:6px;width:100%"></div>
+      <div class="hint">Jarang: hanya pergantian bagian besar. Sedang: pergantian baris storyboard / akhir kalimat. Sering &amp; setiap cut: juga cut di tengah baris/kalimat, memakai transisi yang lebih pendek. Batas % berguna saat cut-nya banyak.</div></div>
+    <div class="row"><label>Sound effect</label>
+      <div><div class="inline"><label><input type="checkbox" id="sfx_on"> Aktif (transisi &amp; grafis)</label></div>
+      <input id="sfx_folder" placeholder="Folder SFX, mis. D:/Video 2026/1 Template Utama Full Review/Aset/sfx" style="margin-top:6px;width:100%"></div>
+      <div class="hint">Subfolder per jenis: whoosh, glitch, riser, impact, pop, click, tick, shutter (nama gabungan seperti popclicktick juga bisa). Nada VO dinilai AI.</div></div>
   </section>
 
   <!-- 4. AI -->
@@ -459,6 +474,10 @@ function load(c){
   $("min_usability").value = s.min_usability ?? 0.45; muLabel();
   const z=c.zoom||{}; $("zoom_on").checked=!!z.enabled; $("zoom_ratio").value=String(z.ratio??0.3); $("zoom_amount").value=String(z.amount??0.08); $("zoom_dir").value=z.direction||"random";
   if(!$("zoom_ratio").value) $("zoom_ratio").value="0.3"; if(!$("zoom_amount").value) $("zoom_amount").value="0.08";
+  const gx=c.graphics||{}, tx=c.transitions||{}, fx=c.sfx||{};
+  $("gfx_on").checked=!!gx.enabled; $("tr_on").checked=!!tx.enabled; $("tr_freq").value=tx.frequency||"sedang";
+  $("tr_ratio").value=tx.max_ratio==null?"":String(tx.max_ratio);
+  $("tr_folder").value=tx.folder||""; $("sfx_on").checked=!!fx.enabled; $("sfx_folder").value=fx.folder||"";
   $("markers").checked=!!s.markers; $("include_broll_audio").checked=!!s.include_broll_audio; $("allow_reuse").checked=!!s.allow_reuse;
   $("cap_p").value=c.ai.caption.provider; $("cap_m").value=c.ai.caption.model;
   $("plan_p").value=c.ai.planner.provider; $("plan_m").value=c.ai.planner.model; markPreset();
@@ -483,6 +502,9 @@ function collect(){
       output_dir:$("output_dir").value.trim(),sequence_name:$("sequence_name").value.trim()||"AutoCut",topic:$("topic").value.trim()},
     sequence:seq,
     zoom:{enabled:$("zoom_on").checked, ratio:+$("zoom_ratio").value, amount:+$("zoom_amount").value, direction:$("zoom_dir").value},
+    graphics:{enabled:$("gfx_on").checked},
+    transitions:{enabled:$("tr_on").checked, frequency:$("tr_freq").value, max_ratio:$("tr_ratio").value===""?null:+$("tr_ratio").value, folder:$("tr_folder").value.trim()},
+    sfx:{enabled:$("sfx_on").checked, folder:$("sfx_folder").value.trim()},
     transcribe:{engine:$("t_engine").value, model:$("t_model").value},
     index:{frame_interval:+$("frame_interval").value||2, workers:+$("workers").value||4},
     ai:{caption:{provider:$("cap_p").value,model:$("cap_m").value.trim()},planner:{provider:$("plan_p").value,model:$("plan_m").value.trim()}},

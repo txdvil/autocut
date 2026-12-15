@@ -13,6 +13,11 @@ Tidak ada pilihan acak. Titik transisi:
 Jenis transisi: field `transition` di storyboard (jenis, nama file, atau false) > aturan `categories`
 (hook / bagian baru / kontras / teknis / default; urutan = preferensi, jenis yang sama tidak berurutan).
 File: yang muat di jendela, durasi terlihat paling dekat ke target, paling jarang dipakai, lalu nama.
+
+Frekuensi (`frequency`): jarang | sedang (default, perilaku awal) | sering | setiap_cut. "sering" dan
+"setiap_cut" juga memakai cut DI DALAM baris / di tengah kalimat (batas baris & akhir kalimat tetap didahulukan)
+dan target durasi lebih pendek supaya muat di antara cut yang rapat. `max_ratio` (0-1) membatasi jumlah
+transisi terhadap jumlah cut. `min_gap` / `target_sec` yang ditulis di config selalu menang atas preset.
 """
 import os
 import re
@@ -26,10 +31,20 @@ EXTS = (".mov", ".mp4", ".mxf", ".webm", ".avi", ".mkv")
 FULL = 97          # % tutupan yang dianggap "menutup penuh"
 EDGE = 2           # % tutupan minimal untuk dianggap mulai/selesai terlihat
 
+# frequency -> (min_gap Shorts, min_gap panjang, target Shorts, target panjang, semua cut ikut kandidat)
+FREQ = {
+    "jarang": (8.0, 30.0, 1.0, 1.5, False),
+    "sedang": (4.0, 12.0, 1.0, 1.5, False),
+    "sering": (2.5, 6.0, 0.8, 1.1, True),
+    "setiap_cut": (0.0, 0.0, 0.6, 0.8, True),
+}
+
 DEFAULTS = {
     "enabled": False,
     "folder": "",                # folder aset, mis. ".../Aset/transisi"
-    "min_gap": None,             # detik antartransisi (default: Shorts 4, panjang 12)
+    "frequency": "sedang",       # jarang | sedang | sering | setiap_cut (lihat FREQ)
+    "max_ratio": None,           # maks bagian cut yang diberi transisi (0-1), mis. 0.3
+    "min_gap": None,             # detik antartransisi (default dari frequency; sedang: Shorts 4, panjang 12)
     "pause_sec": 0.35,           # video panjang: jeda VO minimal di titik potong (selain akhir kalimat)
     "target_sec": None,          # durasi terlihat ideal (default: Shorts 1,0, panjang 1,5)
     "categories": {
@@ -191,8 +206,13 @@ def plan(cfg, shots, beats, transcript, sb=None, graphics=None, vertical=False, 
         warn("Folder transisi tidak berisi video ber-alpha -> transisi dilewati")
         return []
     shorts = sb is not None
-    min_gap = float(T["min_gap"] if T["min_gap"] is not None else (4.0 if shorts else 12.0))
-    target = float(T["target_sec"] if T["target_sec"] is not None else (1.0 if shorts else 1.5))
+    freq = str(T.get("frequency") or "sedang").lower().replace(" ", "_")
+    if freq not in FREQ:
+        warn(f"transitions.frequency '{freq}' tidak dikenal (jarang/sedang/sering/setiap_cut) -> sedang")
+        freq = "sedang"
+    gs, gl, ts, tl, all_cuts = FREQ[freq]
+    min_gap = float(T["min_gap"] if T["min_gap"] is not None else (gs if shorts else gl))
+    target = float(T["target_sec"] if T["target_sec"] is not None else (ts if shorts else tl))
     words = transcript.get("words") or []
     vo_end = transcript.get("duration") or (words[-1]["e"] if words else 0)
     beat_of = {b["id"]: b for b in beats}
@@ -201,26 +221,36 @@ def plan(cfg, shots, beats, transcript, sb=None, graphics=None, vertical=False, 
 
     # kandidat titik
     cand = []
-    for t, i in _cuts(shots):
+    cuts = _cuts(shots)
+    for t, i in cuts:
         if t < 1.0 or t > vo_end - 0.8:
             continue
         if shorts:
             prev_row = beat_of.get(shots[i - 1]["beat"], {}).get("storyboard")
             row = beat_of.get(shots[i]["beat"], {}).get("storyboard")
-            if not row or row == prev_row:
+            if not row:
+                continue
+            if row == prev_row:
+                if not all_cuts or explicit.get(row) is False:
+                    continue
+                cand.append({"time": t, "row": row, "pause": _pause_at(words, t), "boundary": False})
                 continue
             if explicit.get(row) is False:
                 continue
-            cand.append({"time": t, "row": row, "pause": _pause_at(words, t), "first_row": None})
+            cand.append({"time": t, "row": row, "pause": _pause_at(words, t), "boundary": True})
         else:
             p = _pause_at(words, t)
             end = _sentence_end(words, t)
-            if end or p >= float(T["pause_sec"]):
+            if end or p >= float(T["pause_sec"]) or all_cuts:
                 cand.append({"time": t, "row": None, "pause": p, "end": end})
     if shorts:
-        order = sorted(cand, key=lambda c: (c["row"] not in explicit, c["time"]))
+        order = sorted(cand, key=lambda c: (not (c["boundary"] and c["row"] in explicit), not c["boundary"],
+                                            c["time"]))
     else:
         order = sorted(cand, key=lambda c: (not c["end"], -c["pause"], c["time"]))
+    limit = None
+    if T.get("max_ratio") not in (None, ""):
+        limit = max(0, int(round(float(T["max_ratio"]) * len(cuts))))
     hook_row = None
     if shorts and sb.get("rows"):
         hook_row = sb["rows"][1]["id"] if len(sb["rows"]) > 1 else None
@@ -228,12 +258,16 @@ def plan(cfg, shots, beats, transcript, sb=None, graphics=None, vertical=False, 
     chosen, used, last_cat = [], {}, None
     pool_names = sorted(assets)
     for c in order:
-        if any(abs(c["time"] - x["time"]) < min_gap for x in chosen) and c["row"] not in explicit:
+        is_ex = c.get("boundary", True) and c["row"] in explicit
+        if limit is not None and len(chosen) >= limit and not is_ex:
+            continue
+        if any(abs(c["time"] - x["time"]) < min_gap for x in chosen) and not is_ex:
             continue
         txt = _text_after(words, c["time"])
         # jenis
         want, reason, force_file = None, "", None
-        ex = explicit.get(c["row"]) if c["row"] else None
+        bnd = c.get("boundary", True)
+        ex = explicit.get(c["row"]) if (c["row"] and bnd) else None
         if isinstance(ex, dict):
             ex = ex.get("type") or ex.get("file")
         if isinstance(ex, str) and ex.strip():
@@ -247,9 +281,9 @@ def plan(cfg, shots, beats, transcript, sb=None, graphics=None, vertical=False, 
                 else:
                     warn(f"Transisi {c['row']}: '{ex}' tidak ada di folder aset -> pakai aturan")
         if not want and not force_file:
-            if shorts and c["row"] == hook_row:
+            if shorts and bnd and c["row"] == hook_row:
                 key = "hook"
-            elif (c["row"] in chapter_rows) or (not shorts and c["pause"] >= 0.8):
+            elif (bnd and c["row"] in chapter_rows) or (not shorts and c["pause"] >= 0.8):
                 key = "section"
             elif _CONTRAST.search(txt[:80]):
                 key = "contrast"
@@ -262,7 +296,7 @@ def plan(cfg, shots, beats, transcript, sb=None, graphics=None, vertical=False, 
             if len(want) > 1 and want[0] == last_cat:
                 want = want[1:] + want[:1]
             reason = {"hook": "setelah hook", "section": "bagian baru", "contrast": "VO kontras",
-                      "tech": "VO teknis", "default": "umum"}[key]
+                      "tech": "VO teknis", "default": "umum"}[key] + ("" if bnd else ", cut dalam baris")
         # ruang yang tersedia di sekitar titik (tidak menabrak transisi lain)
         lo = max([x["end"] for x in chosen if x["time"] < c["time"]] + [0.0])
         hi = min([x["start"] for x in chosen if x["time"] > c["time"]] + [vo_end])
@@ -294,5 +328,6 @@ def plan(cfg, shots, beats, transcript, sb=None, graphics=None, vertical=False, 
     chosen.sort(key=lambda x: x["time"])
     for x in chosen:
         log(f"    {x['time']:6.2f} dtk  {x['category']:16s} {os.path.basename(x['file'])}  ({x['reason']})")
-    log(f"    {len(chosen)} transisi dipasang dari {len(cand)} titik kandidat")
+    log(f"    {len(chosen)} transisi dipasang dari {len(cand)} titik kandidat ({len(cuts)} cut, frekuensi {freq}"
+        + (f", maks {limit}" if limit is not None else "") + ")")
     return chosen
