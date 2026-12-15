@@ -313,7 +313,8 @@ def sfx_tracks(B, audio, items):
     return len(lanes)
 
 
-def export(cfg, shots, clipmap, transcript, beats, extra=None, graphics=None, transitions=None):
+def export(cfg, shots, clipmap, transcript, beats, extra=None, graphics=None, transitions=None, zooms=None):
+    """zooms: {index shot: arah} untuk memakai pilihan zoom tersimpan (revisi); None = dipilih pick_zoom."""
     seq = cfg["sequence"]
     w, h, fps = resolve_format(cfg, list(clipmap.values()))
     framing = str(seq.get("framing", "fill")).lower()
@@ -343,7 +344,7 @@ def export(cfg, shots, clipmap, transcript, beats, extra=None, graphics=None, tr
     _sub(fmt, "fielddominance", "none")
     v1 = _sub(video, "track")
     broll_audio = []
-    zooms = pick_zoom(cfg, shots, fps)
+    zooms = pick_zoom(cfg, shots, fps) if zooms is None else zooms
     amount = float((cfg.get("zoom") or {}).get("amount", 0.08))
     for idx, s in enumerate(shots):
         c = clipmap[s["clip"]]

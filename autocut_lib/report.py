@@ -214,7 +214,7 @@ function unduhStoryboard() {
 
 
 def write_report(cfg, shots, usage_lines, total_cost, xml_path, extra=None, beats=None, graphics=None,
-                 suggestions=None, transitions=None, sfx=None):
+                 suggestions=None, transitions=None, sfx=None, note=None):
     base = cfg["project"]["output_dir"]
     rows = []
     for i, s in enumerate(shots, 1):
@@ -268,6 +268,10 @@ img.gp{{width:150px;max-height:none;object-fit:contain;background:#55606a;border
         trs = (_transitions_body(transitions) if transitions is not None else "") + \
             (_sfx_body(sfx) if sfx is not None else "")
         doc = doc.replace("{BODY}", f"{trs}<table>{''.join(rows)}</table>")
+    if note:
+        doc = doc.replace("<div class=meta>", f"<div class=rev>{note}</div><div class=meta>", 1).replace(
+            "</style>", ".rev{background:#1f344d;color:#cfe0ff;padding:10px 14px;border-radius:8px;margin:8px 0 14px}"
+            " .rev li{margin:2px 0}</style>", 1)
     path = out_path(cfg, "laporan.html")
     with open(path, "w", encoding="utf-8") as f:
         f.write(doc)

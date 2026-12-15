@@ -49,6 +49,7 @@ AI memilih momen klip per beat (`plan.json`) → XML + `laporan.html`.
 | `shottype.py` | jenis shot per klip (`index.shot_type`, default mati): 10 tipe spesifikasi bagian 7 + `lainnya`, 1 panggilan vision per klip dari 3 thumbnail → `shot_type` di index.json; `wanted(teks shot)` mengenali nama tipe + kata Indonesia (mis. "luar ruangan" → outdoor) |
 | `transisi.py` | transisi video dari folder aset user (`transitions`, default mati): profil tutupan alpha per file (cache `_autocut_transisi.json` di folder aset), titik (Shorts: batas baris; panjang: akhir kalimat/jeda VO), jenis per aturan `categories`, file deterministik (bukan acak) |
 | `sfx.py` | sound effect dari folder aset (`sfx`, default mati): hanya subfolder yang dipetakan (`sfx.transitions`), profil bunyi (onset/puncak/akhir/peak dB, cache `_autocut_sfx.json`, file > 8 dtk dilewati), pilihan deterministik, puncak di titik potong, Audio Levels di XML |
+| `revisi.py` | chatbot revisi R1 (`docs/RANCANGAN-chatbot-revisi.md`): `autocut_state.json` di akhir proses (= rev1), kalimat → AI TASK:REVISE → operasi JSON tetap → kode menerapkan → `<output>/revisi/revN/<seq> revN.xml` + laporan; `--revise "..."` (usulan → `revisi/pending.json`), `--revise-apply`, `--yes`; riwayat `revisi/chat.json` |
 | `subject.py` | posisi subjek 0–1 untuk shot terpilih (vision, cache `subjects.json`) |
 | `tests/regresi.py` | tes regresi (lihat di bawah) |
 
@@ -77,7 +78,7 @@ kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render gr
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
 di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7) · **v0.9.12** fase 2 bagian 1: `chapter` + `title_card`,
 `spec_card` (langkah 8a) · **v0.9.13** fase 2 lengkap: `compare_labels`, `bar_chart`, `highlight`,
-`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser.
+`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser. · **v0.9.21** chatbot revisi tahap R1 (CLI `--revise`).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -222,6 +223,18 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   jumlah cut (transisi eksplisit storyboard tetap dipasang). `min_gap`/`target_sec` di config menang atas preset.
   Aplikasi browser (bagian 3): centang Grafis, Transisi (frekuensi + batas %) + folder, Sound effect + folder.
   Tes `frequency_check` (uji: short 2/3/5/5, panjang 1/2/4/14 dari 14 cut).
+- **Chatbot revisi** (permintaan user, rancangan `docs/RANCANGAN-chatbot-revisi.md`, disetujui dengan semua saran:
+  rujukan waktu + klik thumbnail, selalu konfirmasi, model = `ai.planner` (Sonnet), versi di `out/revisi/revN/`).
+  R1 selesai (v0.9.21): proses biasa menulis `autocut_state.json` (shot + zoom/crop, klip, beat, grafis+SFX,
+  transisi+aset+SFX, config tanpa API key, kunci, larangan klip). Revisi TIDAK index/transkrip/pilih shot ulang;
+  `rebuild` dari status tanpa perubahan = XML IDENTIK (dites Shorts & panjang). Operasi: replace_shot (kode cari di
+  katalog index cache: kata kunci + padanan + shot_type + kelayakan, klip terpakai −0,4), shift_shot, ban_clip,
+  lock_shot, zoom, remove/add/change_transition (cut terdekat ±1,5 dtk, harus muat tanpa bertumpuk, `locked`),
+  transition_frequency (lebih_jarang/lebih_sering relatif; yang locked dipertahankan), sfx_gain/remove_sfx/change_sfx,
+  answer, cannot. Grafis/teks layar → R3. Shot baru di Shorts: posisi subjek dihitung ulang (vision, cache).
+  `export(..., zooms=)` & `write_report(..., note=)` (default = perilaku lama). Mock TASK:REVISE = aturan kata kunci.
+  Belum: R2 panel chat di aplikasi, R3 grafis/pertanyaan lebih kaya, R4 larangan klip permanen + belajar.
+  **Belum dicek di Premiere: XML revisi (nama sequence `<seq> revN`).**
 - Teks layar otomatis: render video transparan (ProRes 4444/PNG alpha) di track atas + ekspor SRT; usulan field
   `text_style`: "pop" (oranye #FF8A3D, outline gelap, font Anton, membesar 0,2 dtk) | "counter" | "box".
   **Diperluas jadi fitur grafis: lihat `docs/autocut-spec/SPEC-grafis-autocut.md`** (field `graphic`, tipe grafis,

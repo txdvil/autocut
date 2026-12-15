@@ -38,6 +38,9 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
   7h. SFX (sfx.enabled): aset sintetis (whoosh, glitch, pop, kecewa, meme yang tidak dipetakan, file > 8 dtk),
       profil puncak, glitch -> SFX glitch, puncak SFX tepat di titik potong / momen kunci grafis, nada VO (mock:
       kekurangan -> kecewa -> folder kecewa), track audio + Audio Levels, sfx_plan.json + laporan
+  7i. revisi (chatbot R1, mock): status tersimpan -> XML dibuat ulang IDENTIK (Shorts & panjang, zoom+grafis+
+      transisi+SFX); ganti shot, hapus/tambah transisi, frekuensi, larang klip, volume/ganti SFX, zoom, pertanyaan
+      tanpa versi baru, usulan menunggu (--revise-apply), hasil asli tidak berubah
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -553,6 +556,126 @@ def frequency_check(fix):
     return not errs
 
 
+def revisi_check(fix):
+    import hashlib
+    import re as _re
+    sys.path.insert(0, ROOT)
+    from autocut_lib import revisi
+    from autocut_lib.config import load_config
+    errs = []
+    d, sx = make_transition_assets(), make_sfx_assets()
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+
+    def norm(path):
+        t = open(path, encoding="utf-8").read()
+        name = os.path.basename(path)[:-4]
+        return _re.sub(r"<uuid>.*?</uuid>", "", t).replace(name, "SEQ")
+
+    def cli(rd, *a):
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "autocut.py"), "-c", os.path.join(rd, "config.yaml"), *a],
+                           cwd=rd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+        if r.returncode != 0:
+            errs.append(f"--revise {a}: gagal\n{(r.stdout + r.stderr)[-1500:]}")
+        return r.stdout
+
+    def latest(out):
+        return revisi.load_state(out)
+
+    res = {}
+    for mode in ("short", "long"):
+        rd = os.path.join(WORK, "revisi", mode)
+        shutil.rmtree(rd, ignore_errors=True)
+        out = run(ROOT, mode, rd, fix, zoom=True, graphics=mode == "short", transitions=d, sfx=sx)
+        orig = [x for x in os.listdir(out) if x.lower().endswith(".xml")][0]
+        h0 = hashlib.md5(open(os.path.join(out, orig), "rb").read()).hexdigest()
+        cfg = load_config(os.path.join(rd, "config.yaml"))
+        st = revisi.load_state(out)
+        xml = revisi.rebuild(cfg, st, 99, [])
+        if norm(os.path.join(out, orig)) != norm(xml):
+            errs.append(f"{mode}: XML dibuat ulang dari status tidak identik")
+        shutil.rmtree(os.path.join(out, "revisi"))
+        s1 = latest(out)
+        ntr1 = len(s1["transitions"] or [])
+        if mode == "short":
+            cli(rd, "--revise", "ganti shot #2 jadi close up layar belakang. hapus transisi T1")
+            if latest(out)["rev"] != 1 or not os.path.exists(os.path.join(out, "revisi", "pending.json")):
+                errs.append("short: usulan langsung diterapkan tanpa --revise-apply")
+            cli(rd, "--revise-apply")
+            s2 = latest(out)
+            if s2["rev"] != 2:
+                errs.append(f"short: rev2 tidak dibuat (rev {s2['rev']})")
+            else:
+                if s2["shots"][1]["clip"] == s1["shots"][1]["clip"]:
+                    errs.append("short: shot #2 tidak berganti klip")
+                if any(a["clip"] != b["clip"] for k, (a, b) in enumerate(zip(s1["shots"], s2["shots"])) if k != 1):
+                    errs.append("short: shot lain ikut berubah")
+                if any((a["rec_in"], a["rec_out"]) != (b["rec_in"], b["rec_out"]) for a, b in zip(s1["shots"], s2["shots"])):
+                    errs.append("short: waktu shot berubah")
+                if len(s2["transitions"]) != ntr1 - 1:
+                    errs.append(f"short: transisi {ntr1} -> {len(s2['transitions'])} (harus -1)")
+                if not os.path.exists(os.path.join(out, "revisi", "rev2", "Tes short rev2.xml")):
+                    errs.append("short: XML rev2 tidak ada")
+            g2 = [x["sfx"]["gain_db"] for x in (s2["transitions"] or []) + (s2["graphics"] or []) if x.get("sfx")]
+            cli(rd, "--revise", "sfx terlalu keras. zoom in #1", "--yes")
+            s3 = latest(out)
+            g3 = [x["sfx"]["gain_db"] for x in (s3["transitions"] or []) + (s3["graphics"] or []) if x.get("sfx")]
+            if not g2 or any(abs(b - max(-30, a - 4)) > 0.01 for a, b in zip(g2, g3)):
+                errs.append(f"short: volume SFX tidak turun 4 dB {g2} -> {g3}")
+            if s3["shots"][0].get("zoom") != "in":
+                errs.append("short: zoom in #1 tidak terpasang")
+            gr = [g for g in s3["graphics"] if g.get("sfx")][::-1]     # grafis paling akhir (whoosh butuh ruang)
+            cli(rd, "--revise", f"sfx {gr[0]['row']} ganti whoosh", "--yes")
+            s4 = latest(out)
+            g4 = [g for g in s4["graphics"] if g["row"] == gr[0]["row"] and g.get("sfx")]
+            if not g4 or g4[0]["sfx"]["kind"] != "whoosh":
+                errs.append(f"short: SFX {gr[0]['row']} tidak berganti ke whoosh ({g4[0]['sfx']['kind'] if g4 else '-'})")
+            ban = s4["shots"][2]["clip"]
+            cli(rd, "--revise", f"jangan pakai klip {ban}", "--yes")
+            s5 = latest(out)
+            if any(x["clip"] == ban for x in s5["shots"]) or ban not in s5["bans"]:
+                errs.append(f"short: klip {ban} masih dipakai setelah dilarang")
+            cli(rd, "--revise", "kenapa shot #3 dipilih?")
+            if latest(out)["rev"] != s5["rev"]:
+                errs.append("short: pertanyaan membuat versi baru")
+            res[mode] = f"rev{s5['rev']}"
+        else:
+            cli(rd, "--revise", "transisinya kebanyakan", "--yes")
+            s2 = latest(out)
+            if not len(s2["transitions"] or []) < ntr1:
+                errs.append(f"long: transisi tidak berkurang ({ntr1} -> {len(s2['transitions'] or [])})")
+            if s2["cfg"]["transitions"].get("frequency") != "jarang":
+                errs.append("long: frekuensi tidak jadi jarang")
+            from autocut_lib.transisi import _cuts
+            free = [t for t, _ in _cuts(s2["shots"]) if all(abs(t - x["time"]) > 3 for x in s2["transitions"])
+                    and 2 < t < s2["shots"][-1]["rec_out"] - 2]
+            if free:
+                cli(rd, "--revise", f"tambah transisi di detik {free[0]:.2f} shape", "--yes")
+                s3 = latest(out)
+                hit = [x for x in s3["transitions"] if abs(x["time"] - free[0]) < 0.05]
+                if not hit or hit[0]["category"] != "shape" or not hit[0].get("locked"):
+                    errs.append(f"long: transisi shape di {free[0]:.2f} tidak ditambahkan")
+                elif not hit[0].get("sfx"):
+                    errs.append("long: transisi tambahan tanpa SFX")
+            else:
+                errs.append("long: tidak ada titik potong bebas untuk tes tambah transisi")
+            cli(rd, "--revise", "ganti shot #3")
+            cli(rd, "--revise-apply")
+            s4 = latest(out)
+            if s4["shots"][2]["clip"] == s1["shots"][2]["clip"] and s4["shots"][2]["src_in"] == s1["shots"][2]["src_in"]:
+                errs.append("long: shot #3 tidak berganti")
+            res[mode] = f"rev{s4['rev']}"
+        if hashlib.md5(open(os.path.join(out, orig), "rb").read()).hexdigest() != h0:
+            errs.append(f"{mode}: XML asli ikut berubah")
+        chat = json.load(open(os.path.join(out, "revisi", "chat.json"), encoding="utf-8"))
+        if not chat:
+            errs.append(f"{mode}: chat.json kosong")
+    for e in errs:
+        print("  revisi: " + e)
+    print(f"  revisi (buat ulang identik, klip/transisi/SFX/zoom/larang klip/pertanyaan): {'OK' if not errs else 'GAGAL'}"
+          f"  [{', '.join(f'{k} {v}' for k, v in res.items())}]")
+    return not errs
+
+
 def sfx_check(fix):
     from autocut_lib import sfx as sfxmod
     errs = []
@@ -955,6 +1078,7 @@ def main():
             zoom_ok = shot_type_check(fix) and zoom_ok
             zoom_ok = transitions_check(fix) and zoom_ok
             zoom_ok = frequency_check(fix) and zoom_ok
+            zoom_ok = revisi_check(fix) and zoom_ok
             zoom_ok = sfx_check(fix) and zoom_ok
     finally:
         cleanup_ref(tmp)

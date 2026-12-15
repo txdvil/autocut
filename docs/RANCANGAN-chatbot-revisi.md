@@ -1,6 +1,6 @@
 # Rancangan: Chatbot revisi AutoCut
 
-Status: **rancangan, belum dikerjakan** (Desember 2026). Keputusan terbuka ada di bagian 9.
+Status: disetujui (semua saran di bagian 9). **R1 selesai (v0.9.21)**: CLI `--revise` / `--revise-apply` / `--yes`.
 
 ## 1. Tujuan
 Setelah AutoCut selesai dan hasilnya kurang pas, user cukup mengetik di aplikasi, mis.:

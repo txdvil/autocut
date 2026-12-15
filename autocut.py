@@ -41,6 +41,9 @@ def main():
     ap.add_argument("--prproj", default="", help="project hasil editan (untuk --step learn_edit)")
     ap.add_argument("--reindex", action="store_true")
     ap.add_argument("--retranscribe", action="store_true")
+    ap.add_argument("--revise", default="", help="revisi hasil terakhir dengan kalimat, mis. \"hapus transisi T1\"")
+    ap.add_argument("--revise-apply", action="store_true", help="terapkan revisi yang menunggu (hasil --revise)")
+    ap.add_argument("--yes", action="store_true", help="dengan --revise: langsung terapkan tanpa konfirmasi")
     args = ap.parse_args()
 
     log(f"=== AutoCut v{__version__} ===")
@@ -69,6 +72,11 @@ def main():
         log("\nSELESAI BELAJAR!")
         return
     cfg = load_config(args.config)
+    if args.revise or args.revise_apply:
+        from autocut_lib.revisi import cli as revise_cli
+        revise_cli(cfg, args.revise, apply_now=args.yes or args.revise_apply and not args.revise,
+                   apply_pending=args.revise_apply and not args.revise)
+        return _finish(cfg)
     sb = None
     sb_path = os.path.abspath(args.storyboard) if args.storyboard else cfg["project"].get("storyboard")
     if sb_path:
@@ -134,6 +142,10 @@ def main():
     lines, total = providers.USAGE.report(cfg["prices"])
     rep = write_report(cfg, shots, lines, total, xml_path, _extra if sb else None, beats if sb else None,
                        graphics=gfx_all, suggestions=sugg, transitions=trans, sfx=sfx_rows)
+    from autocut_lib.revisi import save_state
+    save_state(cfg, mode="shorts" if sb else "long", sb_path=sb_path if sb else None, shots=shots,
+               clipmap=clipmap, extra=_extra if sb else None, beats=beats, graphics=gfx_all, transitions=trans,
+               sfx_rows=sfx_rows, xml_path=xml_path)
     _finish(cfg)
     log("\nSELESAI!")
     log(f"  XML     : {xml_path}")
