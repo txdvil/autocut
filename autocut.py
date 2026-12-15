@@ -44,6 +44,7 @@ def main():
     ap.add_argument("--revise", default="", help="revisi hasil terakhir dengan kalimat, mis. \"hapus transisi T1\"")
     ap.add_argument("--revise-apply", action="store_true", help="terapkan revisi yang menunggu (hasil --revise)")
     ap.add_argument("--yes", action="store_true", help="dengan --revise: langsung terapkan tanpa konfirmasi")
+    ap.add_argument("--revert", default="", help="buat versi revisi baru dari isi revN, mis. --revert 2")
     args = ap.parse_args()
 
     log(f"=== AutoCut v{__version__} ===")
@@ -72,10 +73,10 @@ def main():
         log("\nSELESAI BELAJAR!")
         return
     cfg = load_config(args.config)
-    if args.revise or args.revise_apply:
+    if args.revise or args.revise_apply or args.revert:
         from autocut_lib.revisi import cli as revise_cli
         revise_cli(cfg, args.revise, apply_now=args.yes or args.revise_apply and not args.revise,
-                   apply_pending=args.revise_apply and not args.revise)
+                   apply_pending=args.revise_apply and not args.revise, revert_to=args.revert or None)
         return _finish(cfg)
     sb = None
     sb_path = os.path.abspath(args.storyboard) if args.storyboard else cfg["project"].get("storyboard")

@@ -78,7 +78,7 @@ kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render gr
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
 di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7) · **v0.9.12** fase 2 bagian 1: `chapter` + `title_card`,
 `spec_card` (langkah 8a) · **v0.9.13** fase 2 lengkap: `compare_labels`, `bar_chart`, `highlight`,
-`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser. · **v0.9.21** chatbot revisi tahap R1 (CLI `--revise`).
+`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser. · **v0.9.21** chatbot revisi tahap R1 (CLI `--revise`). · **v0.9.22** panel chat Revisi di aplikasi (R2).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -233,7 +233,13 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   transition_frequency (lebih_jarang/lebih_sering relatif; yang locked dipertahankan), sfx_gain/remove_sfx/change_sfx,
   answer, cannot. Grafis/teks layar → R3. Shot baru di Shorts: posisi subjek dihitung ulang (vision, cache).
   `export(..., zooms=)` & `write_report(..., note=)` (default = perilaku lama). Mock TASK:REVISE = aturan kata kunci.
-  Belum: R2 panel chat di aplikasi, R3 grafis/pertanyaan lebih kaya, R4 larangan klip permanen + belajar.
+  R2 selesai (v0.9.22): tombol "💬 Revisi" (kartu Jalankan + kotak hasil) membuka jendela Revisi: strip shot
+  (thumbnail lewat `/api/thumb`, hanya jpg/png di `_autocut_index` atau folder hasil; chip baris/klip/grafis/
+  transisi diklik → rujukan masuk ke kotak chat), chat dari `revisi/chat.json`, usulan menunggu + Terapkan/Batal,
+  pilihan versi + "Pakai versi ini lagi" (`--revert N` = versi baru berisi revN), Laporan/Folder. API:
+  `GET /api/revisi` (`revisi.info`), `POST /api/revisi/{propose,apply,revert,cancel}`; propose/apply/revert jalan
+  lewat JOB yang sama (log + Stop). Proses AutoCut biasa memindahkan `revisi/` lama ke `revisi_lama_<waktu>`.
+  Belum: R3 grafis/pertanyaan lebih kaya, R4 larangan klip permanen + belajar.
   **Belum dicek di Premiere: XML revisi (nama sequence `<seq> revN`).**
 - Teks layar otomatis: render video transparan (ProRes 4444/PNG alpha) di track atas + ekspor SRT; usulan field
   `text_style`: "pop" (oranye #FF8A3D, outline gelap, font Anton, membesar 0,2 dtk) | "counter" | "box".

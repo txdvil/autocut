@@ -373,6 +373,39 @@ def style_info(cfg):
                           "insights": um.get("insights")} if um.get("w") else None}
 
 
+def _out_root():
+    from autocut_lib.config import load_config
+    try:
+        return load_config(CONFIG_PATH, need_project=False)["project"].get("output_dir") or ""
+    except SystemExit:
+        return ""
+
+
+def revisi_info():
+    from urllib.parse import quote
+    from autocut_lib import revisi
+    root = _out_root()
+    if not root or not os.path.exists(os.path.join(root, revisi.STATE)):
+        return {"available": False, "root": root}
+    try:
+        return revisi.info(root, lambda p: "/api/thumb?p=" + quote(p))
+    except revisi.RevisiError as e:
+        return {"available": False, "root": root, "error": str(e)}
+
+
+def thumb_bytes(p):
+    """Hanya gambar thumbnail AutoCut (cache index footage / folder hasil)."""
+    p = os.path.abspath(p or "")
+    if os.path.splitext(p)[1].lower() not in (".jpg", ".jpeg", ".png") or not os.path.isfile(p):
+        return None
+    parts = [x.lower() for x in p.replace("\\", "/").split("/")]
+    root = _out_root()
+    if "_autocut_index" not in parts and not (root and os.path.normcase(p).startswith(os.path.normcase(os.path.abspath(root)))):
+        return None
+    with open(p, "rb") as f:
+        return f.read()
+
+
 def footage_info(folder):
     idx = os.path.join(folder or "", "_autocut_index", "index.json")
     info = {"exists": os.path.isdir(folder or ""), "indexed": 0, "moments": 0, "h": 0, "v": 0, "sq": 0}
@@ -442,6 +475,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, style_info(load_cfg()))
         if u.path == "/api/footage":
             return self._send(200, footage_info(q.get("dir", [""])[0]))
+        if u.path == "/api/revisi":
+            return self._send(200, revisi_info())
+        if u.path == "/api/thumb":
+            data = thumb_bytes(q.get("p", [""])[0])
+            if data is None:
+                return self._send(404, {"error": "not found"})
+            return self._send(200, data, "image/png" if data[:4] == b"\x89PNG" else "image/jpeg")
         if u.path == "/api/job":
             return self._send(200, JOB.snapshot(int(q.get("since", ["0"])[0])))
         return self._send(404, {"error": "not found"})
@@ -529,6 +569,21 @@ class Handler(BaseHTTPRequestHandler):
                 args += ["--step", "learn_edit", "--prproj", str(body.get("prproj", "")).strip().strip('"')]
             ok = JOB.start(args)
             return self._send(200 if ok else 409, {"ok": ok})
+        if u.path == "/api/revisi/propose":
+            text = str(body.get("text", "")).strip()
+            if not text:
+                return self._send(400, {"error": "pesan kosong"})
+            ok = JOB.start(["--revise", text])
+            return self._send(200 if ok else 409, {"ok": ok})
+        if u.path == "/api/revisi/apply":
+            ok = JOB.start(["--revise-apply"])
+            return self._send(200 if ok else 409, {"ok": ok})
+        if u.path == "/api/revisi/revert":
+            ok = JOB.start(["--revert", str(int(body.get("rev", 0)))])
+            return self._send(200 if ok else 409, {"ok": ok})
+        if u.path == "/api/revisi/cancel":
+            from autocut_lib import revisi
+            return self._send(200, {"ok": revisi.cancel(_out_root())})
         if u.path == "/api/quit":
             quit_server()
             return self._send(200, {"ok": True})

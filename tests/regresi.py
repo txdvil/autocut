@@ -40,7 +40,8 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
       kekurangan -> kecewa -> folder kecewa), track audio + Audio Levels, sfx_plan.json + laporan
   7i. revisi (chatbot R1, mock): status tersimpan -> XML dibuat ulang IDENTIK (Shorts & panjang, zoom+grafis+
       transisi+SFX); ganti shot, hapus/tambah transisi, frekuensi, larang klip, volume/ganti SFX, zoom, pertanyaan
-      tanpa versi baru, usulan menunggu (--revise-apply), hasil asli tidak berubah
+      tanpa versi baru, usulan menunggu (--revise-apply), --revert, hasil asli tidak berubah, info panel,
+      proses AutoCut baru mengarsipkan revisi lama
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -638,6 +639,17 @@ def revisi_check(fix):
             if latest(out)["rev"] != s5["rev"]:
                 errs.append("short: pertanyaan membuat versi baru")
             res[mode] = f"rev{s5['rev']}"
+            info = revisi.info(out)
+            if info["rev"] != s5["rev"] or len(info["versions"]) != s5["rev"] or not info["chat"]:
+                errs.append("short: info panel revisi tidak sesuai")
+            copy_cfg = json.loads(json.dumps(s5["cfg"]))
+            copy_cfg["project"]["output_dir"] = out
+            revisi.save_state(copy_cfg, "shorts", s5["sb_path"], s5["shots"], s5["clips"], s5["extra"], s5["beats"],
+                              s5["graphics"], s5["transitions"], s5["sfx_rows"], s5["xml"])
+            if os.path.isdir(os.path.join(out, "revisi")) or not any(x.startswith("revisi_lama_") for x in os.listdir(out)):
+                errs.append("short: proses baru tidak mengarsipkan folder revisi lama")
+            if revisi.load_state(out)["rev"] != 1:
+                errs.append("short: setelah proses baru, versi terbaru bukan rev1")
         else:
             cli(rd, "--revise", "transisinya kebanyakan", "--yes")
             s2 = latest(out)
@@ -661,12 +673,19 @@ def revisi_check(fix):
             cli(rd, "--revise", "ganti shot #3")
             cli(rd, "--revise-apply")
             s4 = latest(out)
+            cli(rd, "--revert", "1")
+            s5 = latest(out)
+            if s5["rev"] != s4["rev"] + 1 or [x["clip"] for x in s5["shots"]] != [x["clip"] for x in s1["shots"]] \
+                    or len(s5["transitions"] or []) != ntr1:
+                errs.append("long: --revert 1 tidak mengembalikan isi rev1")
             if s4["shots"][2]["clip"] == s1["shots"][2]["clip"] and s4["shots"][2]["src_in"] == s1["shots"][2]["src_in"]:
                 errs.append("long: shot #3 tidak berganti")
             res[mode] = f"rev{s4['rev']}"
         if hashlib.md5(open(os.path.join(out, orig), "rb").read()).hexdigest() != h0:
             errs.append(f"{mode}: XML asli ikut berubah")
-        chat = json.load(open(os.path.join(out, "revisi", "chat.json"), encoding="utf-8"))
+        rdir = "revisi" if os.path.isdir(os.path.join(out, "revisi")) else \
+            sorted(x for x in os.listdir(out) if x.startswith("revisi_lama_"))[-1]
+        chat = json.load(open(os.path.join(out, rdir, "chat.json"), encoding="utf-8"))
         if not chat:
             errs.append(f"{mode}: chat.json kosong")
     for e in errs:

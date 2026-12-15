@@ -50,6 +50,11 @@ def save_state(cfg, mode, sb_path, shots, clipmap, extra, beats, graphics, trans
     """Tulis autocut_state.json di folder output (proses biasa = rev1)."""
     c = copy.deepcopy(cfg)
     c.pop("api_keys", None)
+    if rev == 1 and root is None:
+        # proses AutoCut biasa = hasil baru: revisi hasil lama diarsip supaya tidak tercampur
+        old = os.path.join(cfg["project"]["output_dir"], REV_DIR)
+        if os.path.isdir(old):
+            os.replace(old, old + "_lama_" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
     state = {"version": __version__, "rev": rev, "mode": mode, "sb_path": sb_path,
              "root": root or cfg["project"]["output_dir"],
              "base_name": base_name or cfg["project"].get("sequence_name") or "AutoCut",
@@ -794,10 +799,77 @@ def commit(cfg, root, prop):
     return {"rev": rev, "xml": xml, "changes": changes, "problems": problems}
 
 
-def cli(cfg, text, apply_now=False, apply_pending=False):
+def revert(cfg, root, rev):
+    """Versi baru yang isinya sama dengan rev lama (rev lama & yang sesudahnya tetap ada)."""
+    st = load_state(root, rev)
+    latest = load_state(root)
+    new = max([1] + list(_rev_dirs(root))) + 1
+    log(f"\n[Revisi] kembali ke rev{rev} -> rev{new}")
+    for k in ("_need_subject", "_need_sfx", "_sfx_want"):
+        for x in st["shots"] + (st.get("transitions") or []) + (st.get("graphics") or []):
+            x.pop(k, None)
+    xml = rebuild(cfg, st, new, [f"kembali ke isi rev{rev} (versi terakhir sebelumnya rev{latest['rev']})"])
+    pend = os.path.join(root, REV_DIR, "pending.json")
+    if os.path.exists(pend):
+        os.remove(pend)
+    _log_chat(root, {"time": datetime.datetime.now().isoformat(timespec="seconds"), "text": f"kembali ke rev{rev}",
+                     "reply": "", "ops": [], "changes": [f"isi rev{rev} dipakai lagi"], "problems": [],
+                     "base": latest["rev"], "rev": new, "xml": xml})
+    return {"rev": new, "xml": xml}
+
+
+def cancel(root):
+    p = os.path.join(root, REV_DIR, "pending.json")
+    prop = read_json(p)
+    if prop:
+        os.remove(p)
+        _log_chat(root, {"time": datetime.datetime.now().isoformat(timespec="seconds"), "text": prop["text"],
+                         "reply": prop.get("reply", ""), "ops": prop.get("ops", []), "changes": prop.get("changes", []),
+                         "problems": prop.get("problems", []), "answers": prop.get("answers", []),
+                         "base": prop.get("base"), "rev": None, "cancelled": True})
+    return bool(prop)
+
+
+def info(root, url=None):
+    """Ringkasan untuk panel Revisi di aplikasi. url(path) -> URL thumbnail."""
+    url = url or (lambda p: p)
+    st = load_state(root)
+    revs = _rev_dirs(root)
+    hist = read_json(_chat_path(root), []) or []
+    made = {h["rev"]: h["text"] for h in hist if h.get("rev")}
+    versions = [{"rev": 1, "xml": (read_json(os.path.join(root, STATE)) or {}).get("xml"),
+                 "report": os.path.join(root, "laporan.html"), "note": "hasil awal"}]
+    for n in sorted(revs):
+        s = read_json(os.path.join(revs[n], STATE)) or {}
+        versions.append({"rev": n, "xml": s.get("xml"), "report": os.path.join(revs[n], "laporan.html"),
+                         "note": made.get(n, "")})
+    locks = set(st.get("locks") or [])
+    shots = [{"n": i + 1, "rec_in": s["rec_in"], "rec_out": s["rec_out"], "row": s.get("storyboard"),
+              "clip": s["clip"], "rel": s.get("rel"), "desc": s.get("desc", ""), "text": s.get("text", ""),
+              "thumb": url(s["thumb"]) if s.get("thumb") else None, "zoom": s.get("zoom"),
+              "revised": s.get("how") == "revisi", "locked": round(s["rec_in"], 3) in locks}
+             for i, s in enumerate(st["shots"])]
+    trans = [{"id": f"T{i + 1}", "time": x["time"], "row": x.get("row"), "category": x["category"],
+              "file": os.path.basename(x["file"]), "sfx": (x.get("sfx") or {}).get("rel")}
+             for i, x in enumerate(st.get("transitions") or [])]
+    gr = [{"row": g["row"], "type": g["type"], "start": g["start"], "sfx": (g.get("sfx") or {}).get("rel")}
+          for g in st.get("graphics") or [] if g.get("status") != "dibatalkan"]
+    return {"available": True, "rev": st["rev"], "mode": st["mode"], "name": st["base_name"], "root": root,
+            "duration": max((s["rec_out"] for s in st["shots"]), default=0), "versions": versions,
+            "shots": shots, "transitions": trans, "graphics": gr, "bans": st.get("bans") or [],
+            "chat": hist[-60:], "pending": read_json(os.path.join(root, REV_DIR, "pending.json"))}
+
+
+def cli(cfg, text, apply_now=False, apply_pending=False, revert_to=None):
     root = cfg["project"]["output_dir"]
     pend_path = os.path.join(root, REV_DIR, "pending.json")
     try:
+        if revert_to:
+            res = revert(cfg, root, int(revert_to))
+            log(f"\nREVISI rev{res['rev']} SELESAI")
+            log(f"  XML     : {res['xml']}")
+            log(f"  Laporan : {os.path.join(os.path.dirname(res['xml']), 'laporan.html')}")
+            return res
         if apply_pending:
             prop = read_json(pend_path)
             if not prop:
