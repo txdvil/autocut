@@ -18,6 +18,10 @@ Operasi (rujukan: shot "#7", waktu sequence "12.5" / "00:12", baris "S3", klip "
   remove_transition {ref} / add_transition {at, kind?, file?} / change_transition {ref, kind?, file?}
   transition_frequency {value: jarang|sedang|sering|setiap_cut|lebih_jarang|lebih_sering, max_ratio?}
   sfx_gain {ref|"all", delta_db} / remove_sfx {ref} / change_sfx {ref, kind?, file?}
+  edit_graphic {row, type?, data}      ubah teks/angka/tipe grafis (divalidasi; angka dicek ke VO baris itu)
+  remove_graphic {row} / add_graphic {row, type?, data?, trigger_word?} (tanpa data = tampilkan lagi grafis
+                                       yang dibatalkan) / move_graphic {row, trigger_word? | at? | by_sec?, dur?}
+                                       -> hanya grafis yang berubah yang dirender ulang (folder revN/graphics)
   answer {text} / cannot {reason}
 """
 import copy
@@ -33,7 +37,8 @@ STATE = "autocut_state.json"
 REV_DIR = "revisi"
 FREQS = ["jarang", "sedang", "sering", "setiap_cut"]
 OPS = {"replace_shot", "shift_shot", "ban_clip", "lock_shot", "zoom", "remove_transition", "add_transition",
-       "change_transition", "transition_frequency", "sfx_gain", "remove_sfx", "change_sfx", "answer", "cannot"}
+       "change_transition", "transition_frequency", "sfx_gain", "remove_sfx", "change_sfx", "edit_graphic",
+       "remove_graphic", "add_graphic", "move_graphic", "answer", "cannot"}
 
 
 class RevisiError(RuntimeError):
@@ -215,20 +220,31 @@ def context(st, catalog=None):
     L = [f"MODE: {'Shorts (storyboard)' if st['mode'] == 'shorts' else 'video panjang'}; versi rev{st['rev']}",
          "SHOTS (#nomor waktu-sequence baris klip | isi footage | VO):"]
     for i, s in enumerate(st["shots"], 1):
+        why = "; ".join(x for x in (s.get("how"), s.get("reason"), s.get("alloc")) if x)
         L.append(f"#{i} {_tc(s['rec_in'])}-{_tc(s['rec_out'])} {s.get('storyboard') or '-'} {s['clip']}"
-                 f"{' zoom-' + s['zoom'] if s.get('zoom') else ''} | {s.get('desc', '')[:90]} | {s.get('text', '')[:70]}")
+                 f"{' zoom-' + s['zoom'] if s.get('zoom') else ''}"
+                 f"{' kelayakan ' + format(s['usable'], '.2f') if s.get('usable') is not None else ''}"
+                 f" | {s.get('desc', '')[:90]} | VO: {s.get('text', '')[:70]}" + (f" | alasan: {why[:110]}" if why else ""))
+    ex = st.get("extra") or {}
+    for m in ex.get("missing") or []:
+        L.append(f"MISSING {m['storyboard']}: {m['need'][:140]}" + (f" ({m['note'][:100]})" if m.get("note") else ""))
     tr = st.get("transitions") or []
     L.append("TRANSISI:" + ("" if tr else " (tidak ada)"))
     for i, x in enumerate(tr, 1):
         sx = x.get("sfx")
         L.append(f"T{i} {x['time']:.2f} dtk {x.get('row') or ''} {x['category']} {os.path.basename(x['file'])}"
-                 + (f" | SFX {sx['rel']} {sx['gain_db']:+.1f} dB" if sx else ""))
-    gr = [g for g in st.get("graphics") or [] if g.get("status") != "dibatalkan"]
+                 f" | alasan: {x.get('reason', '')[:60]}"
+                 + (f" | SFX {sx['rel']} {sx['gain_db']:+.1f} dB" + (f" nada {x['tone']}" if x.get("tone") else "") if sx else ""))
+    gr = st.get("graphics") or []
     if gr:
-        L.append("GRAFIS:")
+        L.append("GRAFIS (baris tipe waktu data | status):")
         for g in gr:
             sx = g.get("sfx")
-            L.append(f"{g['row']} {g['type']} {g['start']:.2f}-{g['start'] + g['dur']:.2f} dtk"
+            on = g.get("status") != "dibatalkan"
+            L.append(f"{g['row']} {g['type']} " + (f"{g['start']:.2f}-{g['start'] + g['dur']:.2f} dtk " if on else "")
+                     + json.dumps(g.get("data") or {}, ensure_ascii=False)[:160]
+                     + (" | TAMPIL" if on else " | TIDAK TAMPIL") + (f" ({g['note']})" if g.get("note") else "")
+                     + (f" | angka VO: {g['angka_vo']}" if g.get("angka_vo") else "")
                      + (f" | SFX {sx['rel']} {sx['gain_db']:+.1f} dB" if sx else ""))
     if st.get("bans"):
         L.append("KLIP DILARANG: " + ", ".join(st["bans"]))
@@ -265,8 +281,17 @@ Operasi:
 - {{"op":"sfx_gain","ref":"all","delta_db":-4}}  (terlalu keras: -4; sedikit: -2; terlalu pelan: +4)
 - {{"op":"remove_sfx","ref":"T2"}}
 - {{"op":"change_sfx","ref":"S5","kind":"pop|click|whoosh|...","file":"(opsional)"}}
-- {{"op":"answer","text":"jawaban"}}   (pertanyaan: jawab dari KONTEKS, mis. alasan pilihan)
-- {{"op":"cannot","reason":"..."}}      (di luar kemampuan: ubah VO, footage baru, grafis/teks layar - menyusul)
+- {{"op":"edit_graphic","row":"S3","type":"(opsional, ganti tipe)","data":{{"text":"TEKS BARU"}}}}
+    data per tipe: pop_text/box {{text}}, big_number {{value, unit, label}}, counter {{value, unit, label, format}},
+    from_to {{from, to, label}}, spec_card {{title, lines:[maks 2]}}, chapter {{name}}. Angka harus sesuai VO.
+    Teks grafis biasanya HURUF BESAR; *kata* = disorot oranye.
+- {{"op":"remove_graphic","row":"S3"}}
+- {{"op":"add_graphic","row":"S4","type":"pop_text","data":{{"text":"..."}},"trigger_word":"(opsional)"}}
+    (tanpa type/data = tampilkan lagi grafis baris itu yang TIDAK TAMPIL)
+- {{"op":"move_graphic","row":"S5","trigger_word":"kata di VO baris itu","at":"15.2","by_sec":0.5,"dur":2.5}} (isi salah satu)
+- {{"op":"answer","text":"jawaban"}}   (pertanyaan: jawab dari KONTEKS - alasan, kelayakan, MISSING, status grafis,
+    nada VO; sebut nomor shot / T# / baris dan tawarkan operasi yang bisa memperbaikinya)
+- {{"op":"cannot","reason":"..."}}      (di luar kemampuan: ubah VO, footage baru, grafis di video panjang)
 Jenis transisi yang ada: {kinds}.
 
 KONTEKS:
@@ -322,6 +347,18 @@ def mock_answer(prompt):
         ops.append({"op": "remove_sfx", "ref": m.group(1).upper()})
     for m in re.finditer(r"sfx ([st]\d+) (?:ganti|jadi) (\w+)", lo):
         ops.append({"op": "change_sfx", "ref": m.group(1).upper(), "kind": m.group(2)})
+    for m in re.finditer(r"grafis (s\d+) (?:teks(?:nya)? |jadi )\"(.+?)\"", t, re.I):
+        ops.append({"op": "edit_graphic", "row": m.group(1).upper(), "data": {"text": m.group(2)}})
+    for m in re.finditer(r"angka grafis (s\d+) (?:jadi )?(\d[\d.,]*\d|\d)", lo):
+        ops.append({"op": "edit_graphic", "row": m.group(1).upper(), "data": {"value": m.group(2)}})
+    for m in re.finditer(r"grafis (s\d+) (?:ganti )?tipe (\w+)", lo):
+        ops.append({"op": "edit_graphic", "row": m.group(1).upper(), "type": m.group(2), "data": {}})
+    for m in re.finditer(r"(?:hapus|buang) grafis (s\d+)", lo):
+        ops.append({"op": "remove_graphic", "row": m.group(1).upper()})
+    for m in re.finditer(r"tampilkan grafis (s\d+)", lo):
+        ops.append({"op": "add_graphic", "row": m.group(1).upper()})
+    for m in re.finditer(r"grafis (s\d+) (?:muncul |geser )?(?:di |ke )?detik (\d+(?:[.,]\d+)?)", lo):
+        ops.append({"op": "move_graphic", "row": m.group(1).upper(), "at": m.group(2)})
     for m in re.finditer(r"zoom (in|out|off) (?:di\s+)?(#\d+)", lo):
         ops.append({"op": "zoom", "ref": m.group(2), "value": m.group(1)})
     if not ops and "kenapa" in lo:
@@ -530,6 +567,199 @@ def _frequency(rc, st, value, max_ratio=None):
         + f": {before} → {len(st['transitions'])} transisi"
 
 
+# ---------------------------------------------------------------- grafis
+def _gfx_env(rc, st):
+    if st["mode"] != "shorts" or st.get("graphics") is None:
+        raise RevisiError("grafis hanya ada di mode Shorts (storyboard) dengan opsi Grafis menyala")
+    from .export_xml import resolve_format
+    w, h, fps = resolve_format(rc, list(st["clips"].values()))
+    return w, h, fps
+
+
+def _row_span(st, row):
+    bs = [b for b in st["beats"] if str(b.get("storyboard") or "").upper() == row.upper()]
+    if not bs:
+        raise RevisiError(f"baris {row} tidak ada")
+    return bs[0]["storyboard"], min(b["start"] for b in bs), max(b["end"] for b in bs)
+
+
+def _words(st):
+    from .storyboard import _word_tokens, beat_words
+    tr = read_json(os.path.join(st["root"], "transcript.json"), {"words": [], "duration": 0})
+    words, vo_end = beat_words(tr)
+    toks, owner = _word_tokens(words)
+    return words, vo_end, toks, owner
+
+
+def _tok_range(words, owner, a, b):
+    t0 = next((k for k, o in enumerate(owner) if words[o]["s"] >= a - 0.05), len(owner))
+    t1 = next((k for k, o in enumerate(owner) if words[o]["s"] >= b - 0.05), len(owner))
+    return t0, t1
+
+
+def _check_vo(st, g):
+    from .grafis import check_numbers
+    words, _, toks, owner = _words(st)
+    t0, t1 = _tok_range(words, owner, g["row_start"], g["row_end"])
+    res = check_numbers(g, toks[t0:t1])
+    if res is None:
+        g.pop("angka_vo", None)
+    else:
+        g["angka_vo"] = res
+    return res
+
+
+def _gitem(st, row):
+    return next((g for g in st["graphics"] if g["row"].upper() == str(row).strip().upper()), None)
+
+
+def _timing(rc, st, g, fps, vertical, start=None, trigger=None, dur=None):
+    """Isi start/dur/frame grafis `g` (tidak menabrak grafis lain yang tampil). RevisiError kalau tidak muat."""
+    from .grafis import FROM_TO_LEAD, LEAD_FRAMES, PERSISTENT, RULES, _find_trigger
+    R = RULES["short" if vertical else "long"]
+    words, vo_end, toks, owner = _words(st)
+    if trigger:
+        t0, t1 = _tok_range(words, owner, g["row_start"], g["row_end"])
+        at = _find_trigger(toks, owner, words, trigger, t0, t1)
+        if at is None:
+            raise RevisiError(f"kata \"{trigger}\" tidak ditemukan di VO baris {g['row']}")
+        g["trigger_word"], g["trigger_at"] = trigger, round(at, 3)
+        start = max(0.0, at - (FROM_TO_LEAD if g["type"] == "from_to" else LEAD_FRAMES / fps))
+    if start is None:
+        start = g["start"] if g.get("start") is not None else g["row_start"]
+    if not 0 <= start < vo_end - 0.2:
+        raise RevisiError(f"waktu {start:.2f} dtk di luar VO")
+    persistent = (not vertical) and g["type"] in PERSISTENT
+    if persistent:
+        nxt = [x["start"] for x in st["graphics"] if x is not g and x["type"] == "chapter"
+               and x.get("status") != "dibatalkan" and x["start"] > start]
+        d = ((nxt[0] if nxt else vo_end) if g["type"] == "chapter" else g["row_end"]) - start
+    else:
+        d = float(dur if dur not in (None, "") else (g.get("dur") or R["default"]))
+        d = max(0.5, min(10.0, d))
+    snap = lambda x: round(x * fps) / fps    # noqa: E731
+    start = snap(start)
+    others = [x for x in st["graphics"] if x is not g and x.get("status") != "dibatalkan" and not x.get("persistent")
+              and x.get("end") is not None]
+    if not persistent:
+        hit = [x for x in others if x["start"] < start + d - 1e-6 and start < x["end"] - 1e-6]
+        if hit:
+            raise RevisiError(f"bertabrakan dengan grafis {hit[0]['row']} ({hit[0]['start']:.2f}-{hit[0]['end']:.2f} dtk)")
+    sf = int(round(start * fps))
+    ef = min(sf + int(d * fps + 0.5), int(vo_end * fps + 1e-6))
+    old = (g.get("start_frame"), g.get("end_frame"))
+    g.update(start_frame=sf, end_frame=ef, start=round(sf / fps, 3), end=round(ef / fps, 3),
+             dur=round((ef - sf) / fps, 3), persistent=persistent)
+    if old[1] is None or (old[1] - old[0]) != (ef - sf):
+        g["_rerender"] = True                     # panjang klip berubah -> render ulang
+    g["_need_gsfx"] = True
+    return g
+
+
+def _graphic_op(rc, st, o, changes, problems):
+    w, h, fps = _gfx_env(rc, st)
+    vertical = h > w
+    from .grafis import TYPES, validate
+    op = o["op"]
+    row = str(o.get("row") or "").strip().upper()
+    g = _gitem(st, row)
+    if op == "remove_graphic":
+        if not g or g.get("status") == "dibatalkan":
+            raise RevisiError(f"tidak ada grafis yang tampil di baris {row}")
+        g["status"], g["note"], g["removed"] = "dibatalkan", "dihapus lewat revisi", True
+        g.pop("sfx", None)
+        changes.append(f"grafis {row} ({g['type']}) dihapus")
+        return
+    if op == "edit_graphic":
+        if not g:
+            raise RevisiError(f"baris {row} belum punya grafis (pakai add_graphic)")
+        tp = str(o.get("type") or g["type"]).strip().lower()
+        if tp not in TYPES:
+            raise RevisiError(f"tipe grafis '{tp}' tidak dikenal")
+        data = {**(g.get("data") or {}), **(o.get("data") or {})} if tp == g["type"] else dict(o.get("data") or {})
+        if tp != g["type"] and not o.get("data"):
+            txt = (g.get("data") or {}).get("text") or " ".join(str(v) for v in (g.get("data") or {}).values()
+                                                                if isinstance(v, (str, int, float)))
+            data = {"text": txt} if tp in ("pop_text", "box") else data
+        if tp == g["type"] and g.get("converted") and tp in ("big_number", "counter") and "text" in data \
+                and "text" not in (o.get("data") or {}):
+            data.pop("text")                      # teks asli onscreen_text, tidak berlaku lagi setelah diubah
+        clean, errs = validate(row, {"type": tp, "data": data})
+        if errs:
+            raise RevisiError("; ".join(errs))
+        old_tp, old = g["type"], dict(g.get("data") or {})
+        if tp != g["type"]:
+            g["_need_gsfx"] = True                # jenis SFX mengikuti tipe grafis
+        g["type"], g["data"] = tp, clean["data"]
+        g.pop("data_ref", None)
+        g["_rerender"], g["converted"] = True, False
+        res = _check_vo(st, g)
+        if old_tp != tp:
+            diff = f"{old_tp} → {tp} {json.dumps(g['data'], ensure_ascii=False)}"
+        else:
+            diff = ", ".join(f"{k} \u201c{old.get(k, '')}\u201d → \u201c{v}\u201d" for k, v in g["data"].items()
+                             if old.get(k) != v) or "tidak berubah"
+        changes.append(f"grafis {row} ({tp}): {diff}"
+                       + ("" if g.get("status") != "dibatalkan" else " (grafis ini TIDAK TAMPIL; minta 'tampilkan grafis "
+                          + row + "' untuk menampilkannya)"))
+        if res and res != "cocok":
+            problems.append(f"grafis {row}: angka {res.split(': ', 1)[1]} tidak diucapkan di VO baris ini")
+        return
+    if op == "add_graphic":
+        rid, a, b = _row_span(st, row)
+        if g and g.get("status") != "dibatalkan" and not (o.get("type") or o.get("data")):
+            raise RevisiError(f"grafis {row} sudah tampil")
+        tp = str(o.get("type") or (g or {}).get("type") or "pop_text").strip().lower()
+        data = o.get("data") if o.get("data") else (g or {}).get("data")
+        clean, errs = validate(row, {"type": tp, "data": data})
+        if errs:
+            raise RevisiError("; ".join(errs))
+        if not g:
+            from .grafis import RULES
+            g = {"row": rid, "type": tp, "status": "ok", "note": "", "trigger_word": "", "trigger_at": None,
+                 "position": RULES["short" if vertical else "long"]["position"], "converted": False,
+                 "row_start": round(a, 3), "row_end": round(b, 3), "start": None, "dur": None}
+            st["graphics"].append(g)
+        was = g.get("status")
+        g["type"], g["data"] = tp, clean["data"]
+        for k in ("removed", "sfx_removed", "file", "clip", "png", "start_frame", "end_frame", "end"):
+            g.pop(k, None)
+        try:
+            _timing(rc, st, g, fps, vertical, start=_sec(o["at"]) if o.get("at") not in (None, "") else None,
+                    trigger=o.get("trigger_word"), dur=o.get("dur"))
+        except RevisiError:
+            if was is None:
+                st["graphics"].remove(g)
+            else:
+                g["status"] = "dibatalkan"
+            raise
+        g["status"], g["note"], g["_rerender"] = "ok", "ditambahkan lewat revisi", True
+        st["graphics"].sort(key=lambda x: x["start"] if x.get("start") is not None else x["row_start"])
+        res = _check_vo(st, g)
+        changes.append(f"grafis {row} {tp} tampil {g['start']:.2f}-{g['end']:.2f} dtk: "
+                       + json.dumps(g["data"], ensure_ascii=False))
+        if res and res != "cocok":
+            problems.append(f"grafis {row}: angka {res.split(': ', 1)[1]} tidak diucapkan di VO baris ini")
+        return
+    if op == "move_graphic":
+        if not g or g.get("status") == "dibatalkan":
+            raise RevisiError(f"tidak ada grafis yang tampil di baris {row}")
+        old = (g["start"], g["end"])
+        start = None
+        if o.get("at") not in (None, ""):
+            start = _sec(o["at"])
+        elif o.get("by_sec") not in (None, ""):
+            start = g["start"] + float(o["by_sec"])
+        saved = {k: g.get(k) for k in ("start", "end", "dur", "start_frame", "end_frame", "trigger_word", "trigger_at")}
+        try:
+            _timing(rc, st, g, fps, vertical, start=start, trigger=o.get("trigger_word"), dur=o.get("dur"))
+        except RevisiError:
+            g.update(saved)
+            raise
+        g["note"] = (g.get("note") + "; " if g.get("note") else "") + "waktu diubah lewat revisi"
+        changes.append(f"grafis {row}: {old[0]:.2f}-{old[1]:.2f} → {g['start']:.2f}-{g['end']:.2f} dtk")
+
+
 # ---------------------------------------------------------------- terapkan operasi
 def apply(rc, st, ops, cat=None):
     """Terapkan operasi ke `st` (diubah langsung). Hasil (daftar perubahan, daftar masalah, catatan jawaban)."""
@@ -627,6 +857,8 @@ def apply(rc, st, ops, cat=None):
                                f"{os.path.basename(old['file'])} → {x['category']} {os.path.basename(x['file'])}")
             elif op == "transition_frequency":
                 changes.append(_frequency(rc, st, o.get("value"), o.get("max_ratio")))
+            elif op in ("edit_graphic", "remove_graphic", "add_graphic", "move_graphic"):
+                _graphic_op(rc, st, o, changes, problems)
             elif op == "sfx_gain":
                 d = float(o.get("delta_db") or 0)
                 its = sfx_items(st, o.get("ref", "all"))
@@ -663,6 +895,13 @@ def _sfx_fix(rc, st, tr):
     if need and S.get("enabled") and S.get("folder"):
         sfx.assess(rc, tr, need, None)
         sfx.for_transitions(rc, need)
+    gneed = [g for g in st.get("graphics") or [] if g.pop("_need_gsfx", False) and g.get("status") != "dibatalkan"
+             and not g.get("sfx_removed") and g.get("file")]
+    if gneed and S.get("enabled") and S.get("folder"):
+        for g in gneed:
+            g.pop("sfx", None)
+        sfx.assess(rc, tr, None, gneed)
+        sfx.for_graphics(rc, gneed)
     for x in trans + list(st.get("graphics") or []):
         w = x.pop("_sfx_want", None)
         if not w or not S.get("folder"):
@@ -697,6 +936,46 @@ def _sfx_fix(rc, st, tr):
     return fails
 
 
+def _render_changed(rc, st, w, h, out):
+    """Render ulang hanya grafis yang berubah, ke <revN>/graphics/<baris>_<tipe>.mov."""
+    todo = [g for g in st.get("graphics") or [] if g.pop("_rerender", False) and g.get("status") != "dibatalkan"]
+    if not todo:
+        return []
+    from .export_xml import resolve_format
+    from .media import ffmpeg
+    from .motion import Browser, MotionError, find_browser, render_one
+    _, _, fps = resolve_format(rc, list(st["clips"].values()))
+    gcfg = rc.get("graphics") or {}
+    exe = find_browser(gcfg.get("browser") or "")
+    fails = []
+    if not exe:
+        for g in todo:
+            for k in ("file", "clip", "png"):
+                g.pop(k, None)
+        return ["Chrome/Edge tidak ditemukan: grafis yang diubah tidak dirender (hanya marker)"]
+    gdir = os.path.join(out, "graphics")
+    os.makedirs(gdir, exist_ok=True)
+    log("    Render grafis yang berubah:")
+    br = Browser(exe)
+    try:
+        for g in todo:
+            name = f"{g['row']}_{g['type']}"
+            mov, png = os.path.join(gdir, name + ".mov"), os.path.join(gdir, name + ".png")
+            try:
+                render_one(br, g, w, h, fps, mov, png, gcfg, ffmpeg())
+            except MotionError as e:
+                fails.append(f"grafis {g['row']} gagal dirender: {e}")
+                for k in ("file", "clip", "png"):
+                    g.pop(k, None)
+                continue
+            g["clip"], g["file"], g["png"] = name + ".mov", mov, png
+            g["_need_gsfx"] = True
+            log(f"    {name}.mov  {g['end_frame'] - g['start_frame']} frame")
+    finally:
+        br.close()
+    return fails
+
+
 def sfx_rows(transitions, graphics):
     rows = []
     for x in transitions or []:
@@ -728,7 +1007,8 @@ def rebuild(cfg, st, rev, note_lines):
     if need and st["mode"] == "shorts":
         from .subject import subject_positions
         subject_positions(rc, need, st["clips"], w, h)
-    note_lines = list(note_lines) + [f"⚠ {f}" for f in _sfx_fix(rc, st, tr)]
+    note_lines = list(note_lines) + [f"⚠ {f}" for f in _render_changed(rc, st, w, h, out)]
+    note_lines += [f"⚠ {f}" for f in _sfx_fix(rc, st, tr)]
     gfx = [g for g in st.get("graphics") or [] if g.get("status") != "dibatalkan" and g.get("file")]
     zooms = {i: s["zoom"] for i, s in enumerate(st["shots"]) if s.get("zoom")}
     trans = st.get("transitions") or None
@@ -805,7 +1085,7 @@ def revert(cfg, root, rev):
     latest = load_state(root)
     new = max([1] + list(_rev_dirs(root))) + 1
     log(f"\n[Revisi] kembali ke rev{rev} -> rev{new}")
-    for k in ("_need_subject", "_need_sfx", "_sfx_want"):
+    for k in ("_need_subject", "_need_sfx", "_sfx_want", "_rerender", "_need_gsfx"):
         for x in st["shots"] + (st.get("transitions") or []) + (st.get("graphics") or []):
             x.pop(k, None)
     xml = rebuild(cfg, st, new, [f"kembali ke isi rev{rev} (versi terakhir sebelumnya rev{latest['rev']})"])
@@ -852,8 +1132,11 @@ def info(root, url=None):
     trans = [{"id": f"T{i + 1}", "time": x["time"], "row": x.get("row"), "category": x["category"],
               "file": os.path.basename(x["file"]), "sfx": (x.get("sfx") or {}).get("rel")}
              for i, x in enumerate(st.get("transitions") or [])]
-    gr = [{"row": g["row"], "type": g["type"], "start": g["start"], "sfx": (g.get("sfx") or {}).get("rel")}
-          for g in st.get("graphics") or [] if g.get("status") != "dibatalkan"]
+    gr = [{"row": g["row"], "type": g["type"], "start": g["start"] if g.get("start") is not None else g["row_start"],
+           "on": g.get("status") != "dibatalkan", "note": g.get("note", ""), "sfx": (g.get("sfx") or {}).get("rel"),
+           "text": " ".join(str(v) for k, v in (g.get("data") or {}).items()
+                            if k in ("value", "unit", "text", "label", "name", "from", "to", "title"))[:60]}
+          for g in st.get("graphics") or []]
     return {"available": True, "rev": st["rev"], "mode": st["mode"], "name": st["base_name"], "root": root,
             "duration": max((s["rec_out"] for s in st["shots"]), default=0), "versions": versions,
             "shots": shots, "transitions": trans, "graphics": gr, "bans": st.get("bans") or [],

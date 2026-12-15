@@ -41,7 +41,8 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
   7i. revisi (chatbot R1, mock): status tersimpan -> XML dibuat ulang IDENTIK (Shorts & panjang, zoom+grafis+
       transisi+SFX); ganti shot, hapus/tambah transisi, frekuensi, larang klip, volume/ganti SFX, zoom, pertanyaan
       tanpa versi baru, usulan menunggu (--revise-apply), --revert, hasil asli tidak berubah, info panel,
-      proses AutoCut baru mengarsipkan revisi lama
+      proses AutoCut baru mengarsipkan revisi lama, grafis (ubah teks -> render ulang hanya yang berubah, tampilkan
+      yang dibatalkan, geser + SFX ikut, hapus, peringatan angka tidak ada di VO)
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -630,6 +631,34 @@ def revisi_check(fix):
             g4 = [g for g in s4["graphics"] if g["row"] == gr[0]["row"] and g.get("sfx")]
             if not g4 or g4[0]["sfx"]["kind"] != "whoosh":
                 errs.append(f"short: SFX {gr[0]['row']} tidak berganti ke whoosh ({g4[0]['sfx']['kind'] if g4 else '-'})")
+            # grafis: ubah teks, tampilkan yang dibatalkan, geser, hapus, angka tidak ada di VO
+            gon = [g for g in s4["graphics"] if g.get("status") != "dibatalkan"]
+            goff = [g for g in s4["graphics"] if g.get("status") == "dibatalkan"]
+            ge, gm, gd = gon[1], gon[2], gon[-1]
+            cli(rd, "--yes", "--revise", f'grafis {ge["row"]} jadi "TES *REVISI*". tampilkan grafis {goff[0]["row"]}. '
+                f'grafis {gm["row"]} muncul di detik {gm["start"] + 0.4:.2f}. hapus grafis {gd["row"]}')
+            sg = latest(out)
+            G = {g["row"]: g for g in sg["graphics"]}
+            if G[ge["row"]]["data"].get("text") != "TES *REVISI*" or "revisi" not in (G[ge["row"]].get("file") or ""):
+                errs.append(f"short: grafis {ge['row']} tidak diubah / tidak dirender ulang")
+            if G[goff[0]["row"]].get("status") == "dibatalkan" or not G[goff[0]["row"]].get("file"):
+                errs.append(f"short: grafis {goff[0]['row']} tidak ditampilkan")
+            if abs(G[gm["row"]]["start"] - (gm["start"] + 0.4)) > 0.05 or G[gm["row"]]["file"] != gm["file"]:
+                errs.append(f"short: grafis {gm['row']} tidak tergeser (atau ikut dirender ulang)")
+            if abs(G[gm["row"]]["sfx"]["key"] - G[gm["row"]]["start"] - (gm["sfx"]["key"] - gm["start"])) > 0.01:
+                errs.append(f"short: SFX grafis {gm['row']} tidak ikut bergeser")
+            if G[gd["row"]].get("status") != "dibatalkan" or G[gd["row"]].get("sfx"):
+                errs.append(f"short: grafis {gd['row']} tidak terhapus")
+            xmlg = open(sg["xml"], encoding="utf-8").read()
+            if "TES" not in json.dumps(sg["graphics"]) or f"{ge['row']}_{ge['type']}.mov" not in xmlg:
+                errs.append("short: XML revisi tidak memakai grafis hasil render ulang")
+            out_n = cli(rd, "--revise", f"angka grafis {gon[0]['row']} jadi 7")
+            if "tidak diucapkan di VO" not in out_n:
+                errs.append("short: angka grafis yang tidak ada di VO tidak diperingatkan")
+            cli(rd, "--yes", "--revise", f"tampilkan grafis {gon[1]['row']}")
+            if latest(out)["rev"] != sg["rev"]:
+                errs.append("short: menampilkan grafis yang sudah tampil membuat versi baru")
+            s4 = latest(out)
             ban = s4["shots"][2]["clip"]
             cli(rd, "--revise", f"jangan pakai klip {ban}", "--yes")
             s5 = latest(out)

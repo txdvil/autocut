@@ -77,7 +77,7 @@ summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
 .rbox{max-width:1280px;padding:16px 18px}
 .rhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .rhead h3{margin:0 auto 0 0;font-size:17px}
-.rhead select{width:auto;min-width:220px}
+.rhead select{width:auto;min-width:220px;max-width:340px}
 .rgrid{display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:14px;height:calc(100vh - 210px);min-height:420px}
 .rstrip{overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px;background:#17181c}
 .rshot{display:flex;gap:9px;padding:6px;border-radius:7px;cursor:pointer;border:1px solid transparent}
@@ -88,7 +88,7 @@ summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
 .rshot .vo{color:#cfd0ff}
 .chip{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;background:#33343c;color:var(--muted);margin:2px 4px 0 0;cursor:pointer}
 .chip:hover{color:#fff;background:#3c3a5c}
-.chip.t{background:#3a2a4d;color:#e0c8ff} .chip.g{background:#21403a;color:#a9f0d4} .chip.z{background:#40361f;color:#f3d79b}
+.chip.t{background:#3a2a4d;color:#e0c8ff} .chip.g{background:#21403a;color:#a9f0d4} .chip.g.off{opacity:.6;text-decoration:line-through} .chip.z{background:#40361f;color:#f3d79b}
 .chip.r{background:#1f344d;color:#9fc3ff} .chip.l{background:#4d2a2a;color:#ffb3b3}
 .rtrans{margin:2px 0 2px 127px}
 .rchat{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;background:#17181c;min-height:0}
@@ -359,7 +359,7 @@ summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
     <div class="rchat">
       <div class="rmsgs" id="revMsgs"></div>
       <div class="rinput">
-        <textarea id="revText" placeholder="Contoh: ganti shot #7 jadi close-up layar · hapus transisi T2 · transisinya kebanyakan · SFX terlalu keras · jangan pakai klip C5 · kenapa shot #3 dipilih?"></textarea>
+        <textarea id="revText" placeholder="Contoh: ganti shot #7 jadi close-up layar · hapus transisi T2 · transisinya kebanyakan · SFX terlalu keras · grafis S3 teksnya &quot;NOTIF *TANPA* BALIK HP&quot; · tampilkan grafis S4 · kenapa shot #3 dipilih?"></textarea>
         <button class="primary" id="revSend">Kirim</button>
       </div>
     </div>
@@ -760,7 +760,7 @@ function renderStrip(r){
     h+=`<div class="rshot" data-ref="#${s.n}">${s.thumb?`<img loading="lazy" src="${esc(s.thumb)}">`:`<div class="noimg"></div>`}
       <div class="m"><b>#${s.n}</b> <span class="foot">${tc(s.rec_in)}–${tc(s.rec_out)}</span>${s.row?` <span class="chip" data-ref="${s.row}">${s.row}</span>`:""} <span class="chip" data-ref="${s.clip}">${s.clip}</span>
       ${s.zoom?`<span class="chip z">zoom ${s.zoom}</span>`:""}${s.revised?`<span class="chip r">direvisi</span>`:""}${s.locked?`<span class="chip l">🔒</span>`:""}
-      ${g.map(x=>`<span class="chip g" data-ref="${x.row}" title="${esc(x.sfx||"")}">${esc(x.row+" "+x.type)}</span>`).join("")}
+      ${g.map(x=>`<span class="chip g${x.on?"":" off"}" data-ref="grafis ${x.row}" title="${esc((x.text||"")+(x.on?"":" — tidak tampil: "+(x.note||""))+(x.sfx?" · SFX "+x.sfx:""))}">${esc(x.row+" "+x.type)}${x.on?"":" (tidak tampil)"}</span>`).join("")}
       <div class="d">${esc(s.rel||"")} · ${esc(s.desc)}</div><div class="vo">“${esc(s.text)}”</div></div></div>`;
     const t=tr.filter(x=>Math.abs(x.time-s.rec_out)<0.05);
     if(t.length) h+=`<div class="rtrans">${t.map(x=>`<span class="chip t" data-ref="${x.id}" title="${esc(x.file)}${x.sfx?" + "+esc(x.sfx):""}">${x.id} ${esc(x.category)} ${x.time.toFixed(2)} dtk${x.sfx?" 🔊":""}</span>`).join("")}</div>`;
@@ -776,7 +776,7 @@ function bot(h){ const ch=h.changes||[], pr=h.problems||[], an=h.answers||[];
   if(pr.length) b+=`<ul>${pr.map(c=>`<li class="warn">⚠ ${esc(c)}</li>`).join("")}</ul>`;
   return b||"(tidak ada jawaban)" }
 function renderChat(r){
-  let h=`<div class="bub b">Tulis apa yang kurang pas. Saya tunjukkan dulu perubahannya, baru dibuat setelah kamu klik <b>Terapkan</b>.<div class="meta">Bisa: ganti klip, bagian lain klip yang sama, larang klip, kunci shot, zoom in/out/off, hapus/tambah/ganti transisi, frekuensi transisi, volume/ganti/hapus SFX, tanya alasan pilihan.</div></div>`;
+  let h=`<div class="bub b">Tulis apa yang kurang pas. Saya tunjukkan dulu perubahannya, baru dibuat setelah kamu klik <b>Terapkan</b>.<div class="meta">Bisa: ganti klip, bagian lain klip yang sama, larang klip, kunci shot, zoom in/out/off, hapus/tambah/ganti transisi, frekuensi transisi, volume/ganti/hapus SFX, ubah teks/angka/tipe grafis, hapus/tampilkan/geser grafis (Shorts), tanya alasan pilihan.</div></div>`;
   for(const x of r.chat){
     h+=`<div class="bub u">${esc(x.text)}</div>`;
     let meta = x.cancelled ? "Dibatalkan." : x.rev ? `→ <b>rev${x.rev}</b> dibuat` : ((x.changes||[]).length ? "" : "Tidak ada perubahan.");
