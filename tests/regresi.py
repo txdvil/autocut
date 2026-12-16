@@ -47,6 +47,9 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
       "jadikan default" volume SFX & frekuensi setelah 2x, larangan klip selamanya -> proses berikutnya tanpa klip itu;
       ganti shot lewat AI yang melihat thumbnail, klip yang ditolak diingat per shot, "tidak ditemukan" tanpa versi
       baru, thumbnail di riwayat chat, riwayat chat masuk prompt
+  7k. preview P1 (panjang & Shorts): --preview -> MP4 540p, jumlah frame = sequence, ada audio, isi frame tengah
+      shot = klip & detik yang benar (dibanding frame sumber), run kedua 0 potongan dirender (cache), setelah revisi
+      ganti 1 shot hanya 1 potongan dirender, XML tidak berubah
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -730,6 +733,106 @@ def revisi_check(fix):
     return not errs
 
 
+def _frame(path, n, size, seek=None):
+    """Frame ke-n (atau detik `seek`) sebagai array RGB WxH."""
+    import numpy as np
+    w, h = size
+    if seek is None:
+        args = ["-i", path, "-vf", f"select=eq(n\\,{n}),scale={w}:{h}", "-frames:v", "1"]
+    else:
+        args = ["-ss", f"{seek:.4f}", "-i", path, "-vf", f"scale={w}:{h}:force_original_aspect_ratio=increase,"
+                f"crop={w}:{h}", "-frames:v", "1"]
+    r = subprocess.run([ffmpeg(), "-v", "error", *args, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                       capture_output=True)
+    return np.frombuffer(r.stdout, dtype=np.uint8).reshape(h, w, 3).astype(float) if len(r.stdout) == w * h * 3 \
+        else None
+
+
+def preview_check(fix):
+    """P1: preview MP4 dari status (rev1 & revisi): frame = sequence, isi frame dari klip & detik yang benar,
+    cache potongan, revisi hanya merender shot yang berubah, XML tidak berubah."""
+    sys.path.insert(0, ROOT)
+    from autocut_lib.export_xml import XmlBuilder
+    from autocut_lib.media import ffprobe, probe
+    errs = []
+    d, sx = make_transition_assets(), make_sfx_assets()
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    info = []
+    for mode in ("long", "short"):
+        rd = os.path.join(WORK, "preview", mode)
+        out = run(ROOT, mode, rd, fix, zoom=mode == "short", graphics=mode == "short", transitions=d, sfx=sx)
+        xml = [x for x in os.listdir(out) if x.lower().endswith(".xml")][0]
+        xml_before = open(os.path.join(out, xml), "rb").read()
+
+        def cli(*a):
+            r = subprocess.run([sys.executable, os.path.join(ROOT, "autocut.py"), "-c", os.path.join(rd, "config.yaml"),
+                                *a], cwd=rd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+            if r.returncode != 0:
+                errs.append(f"{mode} {a}: gagal\n{(r.stdout + r.stderr)[-1500:]}")
+            return r.stdout
+        log1 = cli("--preview")
+        pv = os.path.join(out, "preview.mp4")
+        if not os.path.exists(pv):
+            errs.append(f"{mode}: preview.mp4 tidak dibuat")
+            continue
+        st = json.load(open(os.path.join(out, "autocut_state.json"), encoding="utf-8"))
+        fps = 25.0
+        B = XmlBuilder(fps)
+        total = B.f(MODES[mode][1])
+        p = probe(pv)
+        r = subprocess.run([ffprobe(), "-v", "error", "-count_frames", "-select_streams",
+                            "v:0", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", pv],
+                           capture_output=True, text=True)
+        nf = int((r.stdout.strip() or "0").split(",")[0])
+        W, H = p["width"], p["height"]
+        if nf != total or not p["has_audio"] or min(W, H) != 540:
+            errs.append(f"{mode}: {nf} frame (harus {total}), audio {p['has_audio']}, ukuran {W}x{H}")
+        if open(os.path.join(out, xml), "rb").read() != xml_before:
+            errs.append(f"{mode}: XML berubah setelah preview")
+        if mode == "long":                         # isi frame = klip & detik yang benar (shot tanpa zoom/transisi)
+            busy = [(t["start"] - 0.1, t["end"] + 0.1) for t in st.get("transitions") or []]
+            ok = 0
+            for s in st["shots"]:
+                rin, rout = B.f(s["rec_in"]), B.f(s["rec_out"])
+                fi = (rin + rout) // 2
+                if s.get("zoom") or rout - rin < 10 or any(a <= fi / fps <= b for a, b in busy):
+                    continue
+                c = st["clips"][s["clip"]]
+                sin = max(0, min(B.f(s["src_in"]), B.f(c["duration"]) - (rout - rin)))
+                src_t = (sin + fi - rin) / fps
+                got = _frame(pv, fi, (W, H))
+                want = _frame(s["path"], 0, (W, H), seek=src_t)
+                other = _frame(s["path"], 0, (W, H), seek=max(0.0, src_t + (3 if src_t + 3 < c["duration"] else -3)))
+                if got is None or want is None or other is None:
+                    errs.append(f"long: frame shot {s['clip']} tidak terbaca")
+                    break
+                y0 = H // 6                         # tanpa cap PREVIEW di atas
+                e1 = abs(got[y0:] - want[y0:]).mean()
+                e2 = abs(got[y0:] - other[y0:]).mean()
+                if not (e1 < 12 and e1 < e2 * 0.6):
+                    errs.append(f"long: frame {fi} bukan {s['clip']} detik {src_t:.2f} (beda {e1:.1f} vs {e2:.1f})")
+                ok += 1
+                if ok >= 3:
+                    break
+            if ok == 0:
+                errs.append("long: tidak ada shot yang bisa dicek isinya")
+        log2 = cli("--preview")
+        if "Potongan: 0 dirender" not in log2:
+            errs.append(f"{mode}: preview kedua tidak memakai cache: {log2[-300:]}")
+        cli("--yes", "--revise", "ganti shot #2 jadi close up layar")
+        log3 = cli("--preview")
+        n_rev = json.load(open(os.path.join(out, "revisi", "rev2", "autocut_state.json"), encoding="utf-8"))["rev"]
+        if not os.path.exists(os.path.join(out, "revisi", "rev2", "preview.mp4")) or n_rev != 2 \
+                or "Potongan: 1 dirender" not in log3:
+            errs.append(f"{mode}: preview revisi tidak hanya merender shot yang berubah: {log3[-300:]}")
+        info.append(f"{mode} {W}x{H} {nf} frame")
+    for e in errs:
+        print("  preview: " + e)
+    print(f"  preview P1 (frame = sequence, isi frame benar, cache, revisi 1 shot, XML tetap): "
+          f"{'OK' if not errs else 'GAGAL'}  [{', '.join(info)}]")
+    return not errs
+
+
 def learn_check(fix):
     """R4: larangan klip permanen + belajar dari revisi (revisi.learn)."""
     sys.path.insert(0, ROOT)
@@ -1235,6 +1338,7 @@ def main():
             zoom_ok = frequency_check(fix) and zoom_ok
             zoom_ok = revisi_check(fix) and zoom_ok
             zoom_ok = learn_check(fix) and zoom_ok
+            zoom_ok = preview_check(fix) and zoom_ok
             zoom_ok = sfx_check(fix) and zoom_ok
     finally:
         cleanup_ref(tmp)

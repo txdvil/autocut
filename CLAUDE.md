@@ -50,6 +50,7 @@ AI memilih momen klip per beat (`plan.json`) → XML + `laporan.html`.
 | `transisi.py` | transisi video dari folder aset user (`transitions`, default mati): profil tutupan alpha per file (cache `_autocut_transisi.json` di folder aset), titik (Shorts: batas baris; panjang: akhir kalimat/jeda VO), jenis per aturan `categories`, file deterministik (bukan acak) |
 | `sfx.py` | sound effect dari folder aset (`sfx`, default mati): hanya subfolder yang dipetakan (`sfx.transitions`), profil bunyi (onset/puncak/akhir/peak dB, cache `_autocut_sfx.json`, file > 8 dtk dilewati), pilihan deterministik, puncak di titik potong, Audio Levels di XML |
 | `revisi.py` | chatbot revisi R1 (`docs/RANCANGAN-chatbot-revisi.md`): `autocut_state.json` di akhir proses (= rev1), kalimat → AI TASK:REVISE → operasi JSON tetap → kode menerapkan → `<output>/revisi/revN/<seq> revN.xml` + laporan; `--revise "..."` (usulan → `revisi/pending.json`), `--revise-apply`, `--yes`; riwayat `revisi/chat.json` |
+| `preview.py` | preview MP4 tanpa Premiere (`docs/RANCANGAN-preview.md`): dari `autocut_state.json` rev1/revN; potongan per shot di `<output>/_preview_cache/` (kunci = file+stamp+frame+framing+ukuran), celah/MISSING hitam + teks, concat tanpa encode, lalu grafis/transisi overlay + VO/SFX `amix` + cap PREVIEW; framing = rumus `export_xml` (clip_scale, crop_offset lewat ekspresi overlay, zoom linear `scale eval=frame`); `--preview [N]` |
 | `subject.py` | posisi subjek 0–1 untuk shot terpilih (vision, cache `subjects.json`) |
 | `tests/regresi.py` | tes regresi (lihat di bawah) |
 
@@ -78,7 +79,7 @@ kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render gr
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
 di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7) · **v0.9.12** fase 2 bagian 1: `chapter` + `title_card`,
 `spec_card` (langkah 8a) · **v0.9.13** fase 2 lengkap: `compare_labels`, `bar_chart`, `highlight`,
-`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser. · **v0.9.21** chatbot revisi tahap R1 (CLI `--revise`). · **v0.9.22** panel chat Revisi di aplikasi (R2). · **v0.9.23** revisi grafis + jawaban lebih kaya (R3). · **v0.9.24** larangan klip permanen + belajar dari revisi (R4). · **v0.9.25** chat revisi memilih shot pengganti dengan melihat thumbnail.
+`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser. · **v0.9.21** chatbot revisi tahap R1 (CLI `--revise`). · **v0.9.22** panel chat Revisi di aplikasi (R2). · **v0.9.23** revisi grafis + jawaban lebih kaya (R3). · **v0.9.24** larangan klip permanen + belajar dari revisi (R4). · **v0.9.25** chat revisi memilih shot pengganti dengan melihat thumbnail. · **v0.9.26** preview MP4 tanpa Premiere (P1, CLI `--preview`).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -268,6 +269,12 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   klip pengganti di chat. `revisi.vision: false` = cara lama (kata kunci). Render ulang grafis: Chrome dicoba 2×,
   gagal → marker + peringatan (tidak crash). Dicek di proyek POCO X8: C1 detik 100.3 (dus hitam, conf 0,99).
   **Belum dicek di Premiere: XML revisi (nama sequence `<seq> revN`).**
+- **Preview tanpa Premiere** (rancangan `docs/RANCANGAN-preview.md`, disetujui: 540p, tombol manual, cap
+  "PREVIEW revN"). P1 selesai (v0.9.26): `autocut_lib/preview.py` + `--preview` (terbaru) / `--preview N`.
+  Hasil `<output>/preview.mp4` (rev1) atau `revisi/revN/preview.mp4`; XML/laporan tidak berubah. Config
+  `preview: {height 540, gpu_decode true, label true}` (tanpa efek kalau tidak dipanggil). NVENC di PC user
+  menolak (driver) → encode libx264 ultrafast, decode CUDA (fallback CPU). Diukur di POCO X8 (34 shot 6K, 80 dtk):
+  45 dtk pertama, 2 dtk dari cache. Tes `preview_check`. Belum: P2 pemutar di aplikasi/laporan, P3 `preview.auto`.
 - Teks layar otomatis: render video transparan (ProRes 4444/PNG alpha) di track atas + ekspor SRT; usulan field
   `text_style`: "pop" (oranye #FF8A3D, outline gelap, font Anton, membesar 0,2 dtk) | "counter" | "box".
   **Diperluas jadi fitur grafis: lihat `docs/autocut-spec/SPEC-grafis-autocut.md`** (field `graphic`, tipe grafis,

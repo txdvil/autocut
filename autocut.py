@@ -45,6 +45,8 @@ def main():
     ap.add_argument("--revise-apply", action="store_true", help="terapkan revisi yang menunggu (hasil --revise)")
     ap.add_argument("--yes", action="store_true", help="dengan --revise: langsung terapkan tanpa konfirmasi")
     ap.add_argument("--revert", default="", help="buat versi revisi baru dari isi revN, mis. --revert 2")
+    ap.add_argument("--preview", nargs="?", const="latest", default="",
+                    help="buat preview MP4 tanpa Premiere (versi terbaru, atau nomor rev: --preview 2)")
     args = ap.parse_args()
 
     log(f"=== AutoCut v{__version__} ===")
@@ -73,6 +75,10 @@ def main():
         log("\nSELESAI BELAJAR!")
         return
     cfg = load_config(args.config)
+    if args.preview:
+        from autocut_lib.preview import cli as preview_cli
+        preview_cli(cfg, None if args.preview == "latest" else int(str(args.preview).lower().lstrip("rev")))
+        return _finish(cfg)
     if args.revise or args.revise_apply or args.revert:
         from autocut_lib.revisi import cli as revise_cli
         revise_cli(cfg, args.revise, apply_now=args.yes or args.revise_apply and not args.revise,
