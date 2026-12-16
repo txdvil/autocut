@@ -92,6 +92,13 @@ summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
 .chip.r{background:#1f344d;color:#9fc3ff} .chip.l{background:#4d2a2a;color:#ffb3b3}
 .rtrans{margin:2px 0 2px 127px}
 .rchat{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;background:#17181c;min-height:0}
+.rplayer{border-bottom:1px solid var(--line);padding:8px;background:#0e0f12;border-radius:8px 8px 0 0}
+.rplayer video{display:block;margin:0 auto;max-width:100%;max-height:42vh;background:#000;border-radius:6px}
+.rplayer.tall video{max-height:52vh}
+.rplayer .pbar{display:flex;gap:6px;align-items:center;margin-top:6px}
+.rplayer .pbar button{padding:3px 9px;font-size:12px}
+.rshot.cur{border-color:var(--accent,#ff8a3d);background:#2a2118}
+.rshot img{cursor:pointer}
 .rmsgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
 .bub{max-width:86%;padding:9px 12px;border-radius:10px;font-size:13.5px;white-space:pre-wrap}
 .bub.u{align-self:flex-end;background:#2a2645;border:1px solid #3d3670}
@@ -343,6 +350,7 @@ summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
         <button id="btnCopy">Salin path XML</button>
       </div>
       <button class="primary" id="btnRevisiRes">💬 Kurang pas? Revisi lewat chat</button>
+      <button id="btnPreviewRes" title="Putar hasil tanpa Premiere (dibuat dulu kalau belum ada)">▶ Preview</button>
       <div class="foot">Sudah kamu edit di Premiere? Simpan project-nya, lalu pakai <b>📝 Pelajari hasil editan saya</b> di bagian 6 supaya AutoCut belajar dari koreksimu.</div>
       <div class="foot">Di Premiere: File → Import (Ctrl+I) → pilih file XML ini. Sequence muncul di Project panel.</div>
     </div>
@@ -356,6 +364,7 @@ summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
     <label class="foot" style="display:flex;gap:6px;align-items:center" title="Klip yang kamu ganti dicatat sebagai koreksi (dipakai pemilih shot video panjang berikutnya); volume SFX & frekuensi transisi yang sering kamu ubah ditawarkan jadi default"><input type="checkbox" id="revLearn"> 🧠 Ingat revisi</label>
     <select id="revVer" title="Versi"></select>
     <button id="revBack" title="Buat versi baru dengan isi versi yang dipilih">↩ Pakai versi ini lagi</button>
+    <button id="revPrev" title="Putar preview versi ini (dibuat dulu kalau belum ada, ±1 menit; berikutnya hanya shot yang berubah)">▶ Preview</button>
     <button id="revReport">Laporan</button>
     <button id="revFolder">Folder</button>
     <button id="revClose">Tutup</button>
@@ -363,6 +372,13 @@ summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
   <div class="rgrid">
     <div class="rstrip" id="revStrip"></div>
     <div class="rchat">
+      <div class="rplayer" id="revPlayer" hidden>
+        <video id="revVideo" controls preload="metadata"></video>
+        <div class="pbar"><span id="revPInfo" class="foot"></span><span style="flex:1"></span>
+          <button id="revPRef" title="Sisipkan waktu pemutar ke kotak chat">📍 Rujuk waktu ini</button>
+          <button id="revPRebuild" title="Buat ulang preview versi ini">↻</button>
+          <button id="revPHide">Sembunyikan</button></div>
+      </div>
       <div class="rmsgs" id="revMsgs"></div>
       <div class="rinput">
         <textarea id="revText" placeholder="Contoh: ganti shot #7 jadi close-up layar · hapus transisi T2 · transisinya kebanyakan · SFX terlalu keras · grafis S3 teksnya &quot;NOTIF *TANPA* BALIK HP&quot; · tampilkan grafis S4 · kenapa shot #3 dipilih?"></textarea>
@@ -741,7 +757,22 @@ $("nCreate").onclick=async()=>{
   toast("Proyek baru siap — cek isiannya lalu klik Buat Sequence");
 };
 // ---------- revisi (chat)
-let REV=null, revBusy=false, revPolling=null, revSel=null;
+let REV=null, revBusy=false, revPolling=null, revSel=null, pendingSeek=null, prevWanted=null, playerRev=null;
+const playerOn=()=>!$("revPlayer").hidden && playerRev!==null;
+function markCur(){ if(!REV||!REV.shots) return; const v=$("revVideo"); const t=playerOn()?v.currentTime:-1;
+  $("revStrip").querySelectorAll(".rshot").forEach((el,i)=>{ const s=REV.shots[i]; const on=!!s && t>=s.rec_in && t<s.rec_out;
+    if(on && !el.classList.contains("cur") && !v.paused) el.scrollIntoView({block:"nearest"}); el.classList.toggle("cur",on) });
+  if(playerOn()) $("revPInfo").textContent=`rev${playerRev} · detik ${v.currentTime.toFixed(1)}`+(playerRev!==REV.rev?" (bukan versi terbaru: strip menampilkan rev"+REV.rev+")":"") }
+function loadPlayer(v){ const p=$("revPlayer"), vd=$("revVideo");
+  p.hidden=false; p.classList.toggle("tall", REV.mode==="shorts"); playerRev=v.rev;
+  if(vd.dataset.src!==v.preview){ vd.dataset.src=v.preview; vd.src=v.preview }
+  if(pendingSeek!==null){ const t=pendingSeek; pendingSeek=null; const go=()=>{ vd.currentTime=t+0.01; vd.play() };
+    vd.readyState>=1 ? go() : vd.addEventListener("loadedmetadata", go, {once:true}) }
+  markCur() }
+async function showPreview(force){
+  const v=selVer(); if(!v) return;
+  if(v.preview && !force){ loadPlayer(v); return }
+  prevWanted=v.rev; if(await revJob("/api/preview",{rev:v.rev})) toast(`Membuat preview rev${v.rev}…`) }
 const esc = t => String(t??"").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const tc = t => { t=+t||0; const m=Math.floor(t/60); return String(m).padStart(2,"0")+":"+(t-m*60).toFixed(1).padStart(4,"0") };
 function insertRef(r){ const ta=$("revText"); const v=ta.value; ta.value=(v && !/\s$/.test(v)? v+" ":v)+r+" "; ta.focus() }
@@ -759,6 +790,10 @@ async function loadRevisi(){
   $("revVer").innerHTML=r.versions.slice().reverse().map(v=>`<option value="${v.rev}" ${v.rev===revSel?"selected":""}>rev${v.rev}${v.rev===r.rev?" (terbaru)":""}${v.note?" · "+esc(v.note.slice(0,40)):""}</option>`).join("");
   $("revBack").disabled = revBusy || revSel===r.rev;
   renderStrip(r); renderChat(r);
+  const sv=r.versions.find(v=>v.rev===revSel);
+  $("revPrev").disabled=revBusy; $("revPrev").textContent = sv&&sv.preview ? "▶ Preview" : "▶ Buat preview";
+  if(prevWanted!==null && !revBusy){ const w=r.versions.find(v=>v.rev===prevWanted); prevWanted=null; if(w&&w.preview) loadPlayer(w) }
+  else if(playerOn()){ const w=r.versions.find(v=>v.rev===playerRev); if(w&&w.preview) loadPlayer(w) }
 }
 function renderStrip(r){
   const tr=r.transitions||[], gr=r.graphics||[]; let h="";
@@ -777,6 +812,10 @@ function renderStrip(r){
     r.perm_bans.forEach(b=>h+=`<div class="rban"><span title="${esc(b.path)}">⛔ ${esc(b.rel)}</span><button data-unban="${esc(b.key)}">hapus larangan</button></div>`) }
   $("revStrip").innerHTML=h;
   $("revStrip").querySelectorAll("[data-ref]").forEach(el=>el.onclick=e=>{ e.stopPropagation(); insertRef(el.dataset.ref) });
+  $("revStrip").querySelectorAll(".rshot img").forEach((im,i)=>{ im.title="Klik: putar preview dari shot ini"; im.onclick=e=>{
+    e.stopPropagation(); const s=r.shots[i]; if(!s) return;
+    if(playerOn()){ const v=$("revVideo"); v.currentTime=s.rec_in+0.01; v.play() } else { pendingSeek=s.rec_in; showPreview() } } });
+  markCur();
   $("revStrip").querySelectorAll("[data-unban]").forEach(b=>b.onclick=async()=>{ await api("/api/revisi/unban",{key:b.dataset.unban}); toast("Larangan dihapus — berlaku di proses berikutnya"); loadRevisi() });
 }
 function bot(h){ const ch=h.changes||[], pr=h.problems||[], an=h.answers||[];
@@ -791,7 +830,7 @@ function renderChat(r){
   for(const x of r.chat){
     h+=`<div class="bub u">${esc(x.text)}</div>`;
     let meta = x.cancelled ? "Dibatalkan." : x.rev ? `→ <b>rev${x.rev}</b> dibuat` : ((x.changes||[]).length ? "" : "Tidak ada perubahan.");
-    const acts = x.rev ? `<div class="acts"><button data-open="${esc(x.xml?x.xml.replace(/[^\\/]+$/,"laporan.html"):"")}">Laporan rev${x.rev}</button><button data-copy="${esc(x.xml||"")}">Salin path XML</button></div>` : "";
+    const acts = x.rev ? `<div class="acts"><button data-open="${esc(x.xml?x.xml.replace(/[^\\/]+$/,"laporan.html"):"")}">Laporan rev${x.rev}</button><button data-copy="${esc(x.xml||"")}">Salin path XML</button><button data-prev="${x.rev}">▶ Preview rev${x.rev}</button></div>` : "";
     h+=`<div class="bub b">${bot(x)}${meta?`<div class="meta">${meta}</div>`:""}${acts}</div>`;
   }
   if(r.pending){ const p=r.pending;
@@ -801,6 +840,7 @@ function renderChat(r){
   if(revBusy) h+=`<div class="bub b" id="revWait">⏳ Memproses…</div>`;
   $("revMsgs").innerHTML=h; $("revMsgs").scrollTop=$("revMsgs").scrollHeight;
   $("revMsgs").querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>api("/api/open",{path:b.dataset.open}));
+  $("revMsgs").querySelectorAll("[data-prev]").forEach(b=>b.onclick=()=>{ revSel=+b.dataset.prev; $("revVer").value=revSel; showPreview() });
   $("revMsgs").querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>{navigator.clipboard.writeText(b.dataset.copy);toast("Path XML disalin")});
   if($("revApply")) $("revApply").onclick=()=>revJob("/api/revisi/apply",{});
   $("revMsgs").querySelectorAll("[data-sug]").forEach(b=>b.onclick=async()=>{ await api("/api/revisi/default",{kind:b.dataset.sug, accept:!!b.dataset.acc});
@@ -820,8 +860,8 @@ async function revPoll(){
   since=j.total; $("log").scrollTop=$("log").scrollHeight;
   if(j.status==="running") return;
   clearInterval(revPolling); revBusy=false; setRunning(false);
-  if(j.status==="done"){ $("status").className="status ok"; $("status").textContent=`Revisi selesai (${j.elapsed} dtk).`; revSel=null }
-  else { $("status").className="status err"; $("status").textContent="Revisi gagal — lihat log."; 
+  if(j.status==="done"){ $("status").className="status ok"; $("status").textContent=`Selesai (${j.elapsed} dtk).`; if(prevWanted===null) revSel=null }
+  else { prevWanted=null; $("status").className="status err"; $("status").textContent="Gagal — lihat log."; 
     const last=[...$("log").querySelectorAll("div")].slice(-4).map(d=>d.textContent).join("\n"); toast("Revisi gagal"); 
     await loadRevisi(); $("revMsgs").insertAdjacentHTML("beforeend",`<div class="bub b"><span class="warn">⚠ Gagal:</span>\n${esc(last)}</div>`); $("revMsgs").scrollTop=1e9; return }
   await loadRevisi();
@@ -833,13 +873,22 @@ async function revSend(){ const t=$("revText").value.trim(); if(!t||revBusy) ret
 $("revSend").onclick=revSend;
 $("revLearn").onchange=async()=>{ await api("/api/revisi/learn",{on:$("revLearn").checked}); toast($("revLearn").checked?"Revisi akan diingat untuk video berikutnya":"Revisi tidak dicatat"); loadRevisi() };
 $("revText").addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); revSend() } });
-$("revClose").onclick=()=>$("revModal").classList.remove("show");
-$("revVer").onchange=()=>{ revSel=+$("revVer").value; $("revBack").disabled = revBusy || revSel===REV.rev };
+$("revClose").onclick=()=>{ $("revVideo").pause(); $("revModal").classList.remove("show") };
+$("revVer").onchange=()=>{ revSel=+$("revVer").value; $("revBack").disabled = revBusy || revSel===REV.rev;
+  const v=selVer(); $("revPrev").textContent = v&&v.preview ? "▶ Preview" : "▶ Buat preview";
+  if(playerOn() && v && v.preview) loadPlayer(v) };
+$("revPrev").onclick=()=>showPreview();
+$("revPRebuild").onclick=()=>{ if(playerRev!==null){ revSel=playerRev; showPreview(true) } };
+$("revPHide").onclick=()=>{ $("revVideo").pause(); $("revPlayer").hidden=true; playerRev=null; markCur() };
+$("revPRef").onclick=()=>{ const v=$("revVideo"); v.pause(); insertRef(`detik ${v.currentTime.toFixed(1)}`) };
+$("revVideo").addEventListener("timeupdate", markCur);
+$("revVideo").addEventListener("seeked", markCur);
 $("revBack").onclick=()=>{ if(revSel && revSel!==REV.rev) revJob("/api/revisi/revert",{rev:revSel}) };
 const selVer=()=>REV&&REV.versions.find(v=>v.rev===(revSel||REV.rev));
 $("revReport").onclick=()=>{ const v=selVer(); if(v) api("/api/open",{path:v.report}) };
 $("revFolder").onclick=()=>{ const v=selVer(); if(v&&v.xml) api("/api/open",{path:v.xml.replace(/[\\/][^\\/]+$/,"")}) };
 $("btnRevisi").onclick=openRevisi; $("btnRevisiRes").onclick=openRevisi;
+$("btnPreviewRes").onclick=async()=>{ await openRevisi(); if(REV&&REV.available) showPreview() };
 $("btnRun").onclick=()=>run();
 $("btnLearn").onclick=()=>run("learn");
 $("btnLearnEdit").onclick=()=>run("learn_edit");

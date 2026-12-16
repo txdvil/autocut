@@ -49,7 +49,7 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
       baru, thumbnail di riwayat chat, riwayat chat masuk prompt
   7k. preview P1 (panjang & Shorts): --preview -> MP4 540p, jumlah frame = sequence, ada audio, isi frame tengah
       shot = klip & detik yang benar (dibanding frame sumber), run kedua 0 potongan dirender (cache), setelah revisi
-      ganti 1 shot hanya 1 potongan dirender, XML tidak berubah
+      ganti 1 shot hanya 1 potongan dirender, XML tidak berubah; P2: pemutar di laporan.html (sekali, walau 2x)
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -819,6 +819,9 @@ def preview_check(fix):
         log2 = cli("--preview")
         if "Potongan: 0 dirender" not in log2:
             errs.append(f"{mode}: preview kedua tidak memakai cache: {log2[-300:]}")
+        rep = open(os.path.join(out, "laporan.html"), encoding="utf-8").read()
+        if rep.count("<!--autocut-preview-->") != 1 or 'src="preview.mp4"' not in rep:
+            errs.append(f"{mode}: pemutar preview di laporan.html tidak ada / dobel ({rep.count('<!--autocut-preview-->')})")
         cli("--yes", "--revise", "ganti shot #2 jadi close up layar")
         log3 = cli("--preview")
         n_rev = json.load(open(os.path.join(out, "revisi", "rev2", "autocut_state.json"), encoding="utf-8"))["rev"]
@@ -828,7 +831,7 @@ def preview_check(fix):
         info.append(f"{mode} {W}x{H} {nf} frame")
     for e in errs:
         print("  preview: " + e)
-    print(f"  preview P1 (frame = sequence, isi frame benar, cache, revisi 1 shot, XML tetap): "
+    print(f"  preview P1+P2 (frame = sequence, isi frame benar, cache, revisi 1 shot, XML tetap): "
           f"{'OK' if not errs else 'GAGAL'}  [{', '.join(info)}]")
     return not errs
 

@@ -79,7 +79,7 @@ kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render gr
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
 di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7) · **v0.9.12** fase 2 bagian 1: `chapter` + `title_card`,
 `spec_card` (langkah 8a) · **v0.9.13** fase 2 lengkap: `compare_labels`, `bar_chart`, `highlight`,
-`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser. · **v0.9.21** chatbot revisi tahap R1 (CLI `--revise`). · **v0.9.22** panel chat Revisi di aplikasi (R2). · **v0.9.23** revisi grafis + jawaban lebih kaya (R3). · **v0.9.24** larangan klip permanen + belajar dari revisi (R4). · **v0.9.25** chat revisi memilih shot pengganti dengan melihat thumbnail. · **v0.9.26** preview MP4 tanpa Premiere (P1, CLI `--preview`).
+`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser. · **v0.9.21** chatbot revisi tahap R1 (CLI `--revise`). · **v0.9.22** panel chat Revisi di aplikasi (R2). · **v0.9.23** revisi grafis + jawaban lebih kaya (R3). · **v0.9.24** larangan klip permanen + belajar dari revisi (R4). · **v0.9.25** chat revisi memilih shot pengganti dengan melihat thumbnail. · **v0.9.26** preview MP4 tanpa Premiere (P1, CLI `--preview`). · **v0.9.27** pemutar preview di aplikasi & laporan (P2).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -274,7 +274,14 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   Hasil `<output>/preview.mp4` (rev1) atau `revisi/revN/preview.mp4`; XML/laporan tidak berubah. Config
   `preview: {height 540, gpu_decode true, label true}` (tanpa efek kalau tidak dipanggil). NVENC di PC user
   menolak (driver) → encode libx264 ultrafast, decode CUDA (fallback CPU). Diukur di POCO X8 (34 shot 6K, 80 dtk):
-  45 dtk pertama, 2 dtk dari cache. Tes `preview_check`. Belum: P2 pemutar di aplikasi/laporan, P3 `preview.auto`.
+  45 dtk pertama, 2 dtk dari cache. Tes `preview_check`.
+  P2 selesai (v0.9.27): `POST /api/preview {rev}` (JOB `--preview N`), `GET /api/video?p=` (HANYA file bernama
+  preview.mp4 di dalam folder hasil, dukungan Range/206 untuk seek), `versions[].preview` di `/api/revisi`.
+  Jendela Revisi: tombol "▶ Preview"/"▶ Buat preview" (versi terpilih), pemutar di atas chat (Shorts lebih tinggi),
+  klik thumbnail shot = lompat + putar, shot yang sedang diputar ditandai di strip, "📍 Rujuk waktu ini" →
+  "detik 12.4" di kotak chat, ↻ buat ulang, Sembunyikan; tombol "▶ Preview revN" di balasan chat; tombol
+  "▶ Preview" di kotak hasil. `laporan.html` di folder yang sama mendapat `<video src="preview.mp4">` di bawah
+  judul (penanda `<!--autocut-preview-->`, ditulis ulang, tidak dobel). Belum: P3 `preview.auto`.
 - Teks layar otomatis: render video transparan (ProRes 4444/PNG alpha) di track atas + ekspor SRT; usulan field
   `text_style`: "pop" (oranye #FF8A3D, outline gelap, font Anton, membesar 0,2 dtk) | "counter" | "box".
   **Diperluas jadi fitur grafis: lihat `docs/autocut-spec/SPEC-grafis-autocut.md`** (field `graphic`, tipe grafis,

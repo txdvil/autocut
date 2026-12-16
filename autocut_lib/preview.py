@@ -292,8 +292,33 @@ def build(cfg, root, rev=None):
         raise PreviewError("gagal merakit preview: " + err)
     for f in fails:
         warn(f)
+    add_to_report(os.path.join(os.path.dirname(out), "laporan.html"), rev, W, H)
     log(f"    Preview: {out}  ({time.time() - t0:.0f} dtk)")
     return out
+
+
+MARK_A, MARK_B = "<!--autocut-preview-->", "<!--/autocut-preview-->"
+
+
+def add_to_report(report, rev, W, H):
+    """Pemutar preview.mp4 di bagian atas laporan.html (di folder yang sama). Dibuat ulang kalau sudah ada."""
+    if not os.path.exists(report):
+        return
+    with open(report, "r", encoding="utf-8") as f:
+        s = f.read()
+    if MARK_A in s and MARK_B in s:
+        s = s[:s.index(MARK_A)] + s[s.index(MARK_B) + len(MARK_B):]
+    mh = "70vh" if H > W else "60vh"
+    block = (f'{MARK_A}<div style="margin:10px 0 18px"><video src="preview.mp4" controls '
+             f'preload="metadata" style="max-width:100%;max-height:{mh};background:#000;border-radius:8px"></video>'
+             f'<div style="font-size:12px;color:#888">Preview rev{rev} (perkiraan, 540p) — warna & efek dicek di '
+             f'Premiere.</div></div>{MARK_B}')
+    i = s.find("</h1>")
+    if i < 0:
+        return
+    s = s[:i + 5] + block + s[i + 5:]
+    with open(report, "w", encoding="utf-8") as f:
+        f.write(s)
 
 
 def cli(cfg, rev=None):

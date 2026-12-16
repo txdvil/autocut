@@ -27,6 +27,7 @@ import argparse  # noqa: E402
 import collections
 import copy
 import json
+import re
 import subprocess
 import threading
 import time
@@ -389,7 +390,12 @@ def revisi_info():
         return {"available": False, "root": root}
     try:
         from autocut_lib.config import load_config
-        return revisi.info(root, lambda p: "/api/thumb?p=" + quote(p), load_config(CONFIG_PATH, need_project=False))
+        r = revisi.info(root, lambda p: "/api/thumb?p=" + quote(p), load_config(CONFIG_PATH, need_project=False))
+        for v in r.get("versions") or []:
+            pv = os.path.join(root, "preview.mp4") if v["rev"] == 1 else \
+                os.path.join(root, revisi.REV_DIR, f"rev{v['rev']}", "preview.mp4")
+            v["preview"] = ("/api/video?p=" + quote(pv) + f"&t={int(os.path.getmtime(pv))}") if os.path.exists(pv) else None
+        return r
     except revisi.RevisiError as e:
         return {"available": False, "root": root, "error": str(e)}
 
@@ -405,6 +411,17 @@ def thumb_bytes(p):
         return None
     with open(p, "rb") as f:
         return f.read()
+
+
+def preview_file(p):
+    """Hanya preview.mp4 buatan AutoCut di dalam folder hasil proyek ini."""
+    p = os.path.abspath(p or "")
+    root = _out_root()
+    if os.path.basename(p).lower() != "preview.mp4" or not os.path.isfile(p) or not root:
+        return None
+    if not os.path.normcase(p).startswith(os.path.normcase(os.path.abspath(root)) + os.sep):
+        return None
+    return p
 
 
 def footage_info(folder):
@@ -436,6 +453,48 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def _video(self, p):
+        """Kirim MP4 dengan dukungan Range (supaya bisa di-seek di <video>)."""
+        if not p:
+            return self._send(404, {"error": "not found"})
+        size = os.path.getsize(p)
+        a, b = 0, size - 1
+        rng = self.headers.get("Range") or ""
+        m = re.match(r"bytes=(\d*)-(\d*)", rng)
+        if m and (m.group(1) or m.group(2)):
+            if m.group(1):
+                a = int(m.group(1))
+                b = int(m.group(2)) if m.group(2) else size - 1
+            else:
+                a = max(0, size - int(m.group(2)))
+            b = min(b, size - 1)
+            if a > b:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.end_headers()
+                return
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
+        else:
+            self.send_response(200)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(b - a + 1))
+        self.end_headers()
+        try:
+            with open(p, "rb") as f:
+                f.seek(a)
+                left = b - a + 1
+                while left > 0:
+                    chunk = f.read(min(1 << 20, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+        except (ConnectionError, OSError):
+            pass                                   # pemutar menutup koneksi saat seek: wajar
 
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -485,6 +544,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, data, "image/png" if data[:4] == b"\x89PNG" else "image/jpeg")
         if u.path == "/api/job":
             return self._send(200, JOB.snapshot(int(q.get("since", ["0"])[0])))
+        if u.path == "/api/video":
+            return self._video(preview_file(q.get("p", [""])[0]))
         return self._send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -581,6 +642,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200 if ok else 409, {"ok": ok})
         if u.path == "/api/revisi/revert":
             ok = JOB.start(["--revert", str(int(body.get("rev", 0)))])
+            return self._send(200 if ok else 409, {"ok": ok})
+        if u.path == "/api/preview":
+            rev = int(body.get("rev") or 0)
+            ok = JOB.start(["--preview", str(rev)] if rev > 0 else ["--preview"])
             return self._send(200 if ok else 409, {"ok": ok})
         if u.path == "/api/revisi/unban":
             from autocut_lib import revisi
