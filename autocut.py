@@ -155,10 +155,14 @@ def main():
     save_state(cfg, mode="shorts" if sb else "long", sb_path=sb_path if sb else None, shots=shots,
                clipmap=clipmap, extra=_extra if sb else None, beats=beats, graphics=gfx_all, transitions=trans,
                sfx_rows=sfx_rows, xml_path=xml_path)
+    from autocut_lib.preview import auto_after
+    pv = auto_after(cfg, cfg["project"]["output_dir"], 1)
     _finish(cfg)
     log("\nSELESAI!")
     log(f"  XML     : {xml_path}")
     log(f"  Laporan : {rep}")
+    if pv:
+        log(f"  Preview : {pv}")
     log("  Di Premiere: File > Import > pilih file XML di atas.")
 
 

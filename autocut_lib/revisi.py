@@ -1461,9 +1461,13 @@ def cli(cfg, text, apply_now=False, apply_pending=False, revert_to=None):
     try:
         if revert_to:
             res = revert(cfg, root, int(revert_to))
+            from .preview import auto_after
+            pv = auto_after(cfg, root, res["rev"])
             log(f"\nREVISI rev{res['rev']} SELESAI")
             log(f"  XML     : {res['xml']}")
             log(f"  Laporan : {os.path.join(os.path.dirname(res['xml']), 'laporan.html')}")
+            if pv:
+                log(f"  Preview : {pv}")
             return res
         if apply_pending:
             prop = read_json(pend_path)
@@ -1495,9 +1499,13 @@ def cli(cfg, text, apply_now=False, apply_pending=False, revert_to=None):
         res = commit(cfg, root, prop)
         if os.path.exists(pend_path):
             os.remove(pend_path)
+        from .preview import auto_after
+        pv = auto_after(cfg, root, res["rev"])
         log(f"\nREVISI rev{res['rev']} SELESAI")
         log(f"  XML     : {res['xml']}")
         log(f"  Laporan : {os.path.join(os.path.dirname(res['xml']), 'laporan.html')}")
+        if pv:
+            log(f"  Preview : {pv}")
         return res
     except RevisiError as e:
         raise SystemExit(f"[X] Revisi: {e}")

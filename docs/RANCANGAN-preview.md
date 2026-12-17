@@ -1,6 +1,6 @@
 # Rancangan: Preview video tanpa Premiere
 
-Status: disetujui (540p, tombol manual, cap PREVIEW). **P1 selesai (v0.9.26)**: `autocut_lib/preview.py` + `--preview`. **P2 selesai (v0.9.27)**: pemutar di aplikasi + laporan.
+Status: disetujui (540p, tombol manual, cap PREVIEW). **P1 selesai (v0.9.26)**: `autocut_lib/preview.py` + `--preview`. **P2 selesai (v0.9.27)**: pemutar di aplikasi + laporan. **P3 selesai (v0.9.28)**: `preview.auto`.
 
 ## Masalah
 Untuk melihat hasil AutoCut (dan setiap versi revisi), XML harus diimpor ke Premiere. Itu lambat,

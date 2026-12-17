@@ -364,6 +364,7 @@ summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
     <label class="foot" style="display:flex;gap:6px;align-items:center" title="Klip yang kamu ganti dicatat sebagai koreksi (dipakai pemilih shot video panjang berikutnya); volume SFX & frekuensi transisi yang sering kamu ubah ditawarkan jadi default"><input type="checkbox" id="revLearn"> 🧠 Ingat revisi</label>
     <select id="revVer" title="Versi"></select>
     <button id="revBack" title="Buat versi baru dengan isi versi yang dipilih">↩ Pakai versi ini lagi</button>
+    <label class="foot" style="display:flex;gap:6px;align-items:center" title="Buat preview otomatis setiap selesai proses AutoCut dan setiap revisi diterapkan (+±10–45 dtk per versi)"><input type="checkbox" id="revAuto"> Preview otomatis</label>
     <button id="revPrev" title="Putar preview versi ini (dibuat dulu kalau belum ada, ±1 menit; berikutnya hanya shot yang berubah)">▶ Preview</button>
     <button id="revReport">Laporan</button>
     <button id="revFolder">Folder</button>
@@ -757,6 +758,7 @@ $("nCreate").onclick=async()=>{
   toast("Proyek baru siap — cek isiannya lalu klik Buat Sequence");
 };
 // ---------- revisi (chat)
+let autoFrom=null;
 let REV=null, revBusy=false, revPolling=null, revSel=null, pendingSeek=null, prevWanted=null, playerRev=null;
 const playerOn=()=>!$("revPlayer").hidden && playerRev!==null;
 function markCur(){ if(!REV||!REV.shots) return; const v=$("revVideo"); const t=playerOn()?v.currentTime:-1;
@@ -784,7 +786,7 @@ async function loadRevisi(){
     $("revMsgs").innerHTML=`<div class="bub b">${esc(r.error||"Belum ada hasil untuk direvisi di folder hasil proyek ini.")}<div class="meta">Klik ▶ Buat Sequence dulu (AutoCut v0.9.21 ke atas). Index & transkrip memakai cache, jadi cepat.</div></div>`;
     ["revSend","revBack","revReport","revFolder"].forEach(id=>$(id).disabled=true); return }
   ["revSend","revReport","revFolder"].forEach(id=>$(id).disabled=revBusy);
-  $("revLearn").checked=!!r.learn;
+  $("revLearn").checked=!!r.learn; $("revAuto").checked=!!r.preview_auto;
   $("revTitle").textContent=`Revisi: ${r.name} (${r.mode==="shorts"?"Shorts":"video panjang"})`;
   if(revSel===null || !r.versions.some(v=>v.rev===revSel)) revSel=r.rev;
   $("revVer").innerHTML=r.versions.slice().reverse().map(v=>`<option value="${v.rev}" ${v.rev===revSel?"selected":""}>rev${v.rev}${v.rev===r.rev?" (terbaru)":""}${v.note?" · "+esc(v.note.slice(0,40)):""}</option>`).join("");
@@ -792,7 +794,8 @@ async function loadRevisi(){
   renderStrip(r); renderChat(r);
   const sv=r.versions.find(v=>v.rev===revSel);
   $("revPrev").disabled=revBusy; $("revPrev").textContent = sv&&sv.preview ? "▶ Preview" : "▶ Buat preview";
-  if(prevWanted!==null && !revBusy){ const w=r.versions.find(v=>v.rev===prevWanted); prevWanted=null; if(w&&w.preview) loadPlayer(w) }
+  if(prevWanted==="latest" && r.rev===autoFrom) prevWanted=null;   // tidak ada versi baru (mis. hanya pertanyaan)
+  if(prevWanted!==null && !revBusy){ const w=r.versions.find(v=>v.rev===(prevWanted==="latest"?r.rev:prevWanted)); prevWanted=null; if(w&&w.preview) loadPlayer(w) }
   else if(playerOn()){ const w=r.versions.find(v=>v.rev===playerRev); if(w&&w.preview) loadPlayer(w) }
 }
 function renderStrip(r){
@@ -860,7 +863,8 @@ async function revPoll(){
   since=j.total; $("log").scrollTop=$("log").scrollHeight;
   if(j.status==="running") return;
   clearInterval(revPolling); revBusy=false; setRunning(false);
-  if(j.status==="done"){ $("status").className="status ok"; $("status").textContent=`Selesai (${j.elapsed} dtk).`; if(prevWanted===null) revSel=null }
+  if(j.status==="done"){ $("status").className="status ok"; $("status").textContent=`Selesai (${j.elapsed} dtk).`;
+    if(prevWanted===null){ revSel=null; if(REV&&REV.preview_auto){ prevWanted="latest"; autoFrom=REV.rev } } }
   else { prevWanted=null; $("status").className="status err"; $("status").textContent="Gagal — lihat log."; 
     const last=[...$("log").querySelectorAll("div")].slice(-4).map(d=>d.textContent).join("\n"); toast("Revisi gagal"); 
     await loadRevisi(); $("revMsgs").insertAdjacentHTML("beforeend",`<div class="bub b"><span class="warn">⚠ Gagal:</span>\n${esc(last)}</div>`); $("revMsgs").scrollTop=1e9; return }
@@ -871,6 +875,7 @@ async function revSend(){ const t=$("revText").value.trim(); if(!t||revBusy) ret
   if(REV&&REV.pending) await api("/api/revisi/cancel",{});
   if(await revJob("/api/revisi/propose",{text:t})) $("revText").value="" }
 $("revSend").onclick=revSend;
+$("revAuto").onchange=async()=>{ await api("/api/preview/auto",{on:$("revAuto").checked}); toast($("revAuto").checked?"Preview dibuat otomatis setiap proses & revisi":"Preview hanya saat tombol diklik"); loadRevisi() };
 $("revLearn").onchange=async()=>{ await api("/api/revisi/learn",{on:$("revLearn").checked}); toast($("revLearn").checked?"Revisi akan diingat untuk video berikutnya":"Revisi tidak dicatat"); loadRevisi() };
 $("revText").addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); revSend() } });
 $("revClose").onclick=()=>{ $("revVideo").pause(); $("revModal").classList.remove("show") };

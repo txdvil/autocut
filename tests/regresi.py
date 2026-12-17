@@ -49,7 +49,8 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
       baru, thumbnail di riwayat chat, riwayat chat masuk prompt
   7k. preview P1 (panjang & Shorts): --preview -> MP4 540p, jumlah frame = sequence, ada audio, isi frame tengah
       shot = klip & detik yang benar (dibanding frame sumber), run kedua 0 potongan dirender (cache), setelah revisi
-      ganti 1 shot hanya 1 potongan dirender, XML tidak berubah; P2: pemutar di laporan.html (sekali, walau 2x)
+      ganti 1 shot hanya 1 potongan dirender, XML tidak berubah; P2: pemutar di laporan.html (sekali, walau 2x);
+      P3: tanpa preview.auto tidak ada preview.mp4, dengan preview.auto revisi langsung punya preview
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -770,8 +771,10 @@ def preview_check(fix):
             if r.returncode != 0:
                 errs.append(f"{mode} {a}: gagal\n{(r.stdout + r.stderr)[-1500:]}")
             return r.stdout
-        log1 = cli("--preview")
         pv = os.path.join(out, "preview.mp4")
+        if os.path.exists(pv):
+            errs.append(f"{mode}: preview dibuat padahal preview.auto mati")
+        log1 = cli("--preview")
         if not os.path.exists(pv):
             errs.append(f"{mode}: preview.mp4 tidak dibuat")
             continue
@@ -828,10 +831,18 @@ def preview_check(fix):
         if not os.path.exists(os.path.join(out, "revisi", "rev2", "preview.mp4")) or n_rev != 2 \
                 or "Potongan: 1 dirender" not in log3:
             errs.append(f"{mode}: preview revisi tidak hanya merender shot yang berubah: {log3[-300:]}")
+        # P3: preview.auto -> revisi berikutnya langsung punya preview.mp4 (tanpa --preview)
+        cpath = os.path.join(rd, "config.yaml")
+        c = json.load(open(cpath, encoding="utf-8"))
+        c["preview"] = {"auto": True}
+        json.dump(c, open(cpath, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        log4 = cli("--yes", "--revise", "ganti shot #3 jadi close up layar")
+        if not os.path.exists(os.path.join(out, "revisi", "rev3", "preview.mp4")) or "Preview :" not in log4:
+            errs.append(f"{mode}: preview.auto tidak membuat preview rev3: {log4[-300:]}")
         info.append(f"{mode} {W}x{H} {nf} frame")
     for e in errs:
         print("  preview: " + e)
-    print(f"  preview P1+P2 (frame = sequence, isi frame benar, cache, revisi 1 shot, XML tetap): "
+    print(f"  preview P1-P3 (frame = sequence, isi frame benar, cache, revisi 1 shot, XML tetap): "
           f"{'OK' if not errs else 'GAGAL'}  [{', '.join(info)}]")
     return not errs
 

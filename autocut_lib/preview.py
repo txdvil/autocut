@@ -35,6 +35,7 @@ def pcfg(cfg):
     p.setdefault("height", 540)
     p.setdefault("gpu_decode", True)
     p.setdefault("label", True)
+    p.setdefault("auto", False)
     return p
 
 
@@ -319,6 +320,17 @@ def add_to_report(report, rev, W, H):
     s = s[:i + 5] + block + s[i + 5:]
     with open(report, "w", encoding="utf-8") as f:
         f.write(s)
+
+
+def auto_after(cfg, root, rev=None):
+    """preview.auto (default mati): buat preview setelah proses/revisi. Gagal = peringatan, hasil lain tetap."""
+    if not pcfg(cfg)["auto"]:
+        return None
+    try:
+        return build(cfg, root, rev)
+    except Exception as e:                      # preview tidak boleh menggagalkan XML yang sudah jadi
+        warn(f"Preview otomatis gagal: {e}")
+        return None
 
 
 def cli(cfg, rev=None):

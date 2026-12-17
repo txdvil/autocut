@@ -63,6 +63,7 @@ DEFAULTS = {
         "height": 540,           # sisi pendek preview MP4 (--preview, autocut_lib/preview.py); Shorts = 540x960
         "gpu_decode": True,      # decode footage dengan CUDA, gagal -> CPU
         "label": True,           # cap "PREVIEW revN" di pojok kanan atas
+        "auto": False,           # buat preview otomatis setelah proses AutoCut / revisi diterapkan
     },
     "revisi": {
         "learn": False,          # chat revisi: catat klip pengganti sebagai koreksi + saran default (revisi.py)

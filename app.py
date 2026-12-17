@@ -390,7 +390,9 @@ def revisi_info():
         return {"available": False, "root": root}
     try:
         from autocut_lib.config import load_config
-        r = revisi.info(root, lambda p: "/api/thumb?p=" + quote(p), load_config(CONFIG_PATH, need_project=False))
+        c = load_config(CONFIG_PATH, need_project=False)
+        r = revisi.info(root, lambda p: "/api/thumb?p=" + quote(p), c)
+        r["preview_auto"] = bool((c.get("preview") or {}).get("auto"))
         for v in r.get("versions") or []:
             pv = os.path.join(root, "preview.mp4") if v["rev"] == 1 else \
                 os.path.join(root, revisi.REV_DIR, f"rev{v['rev']}", "preview.mp4")
@@ -643,6 +645,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/revisi/revert":
             ok = JOB.start(["--revert", str(int(body.get("rev", 0)))])
             return self._send(200 if ok else 409, {"ok": ok})
+        if u.path == "/api/preview/auto":
+            save_cfg({"preview": {"auto": bool(body.get("on"))}})
+            return self._send(200, {"ok": True})
         if u.path == "/api/preview":
             rev = int(body.get("rev") or 0)
             ok = JOB.start(["--preview", str(rev)] if rev > 0 else ["--preview"])
