@@ -865,6 +865,32 @@ def keyword_check(fix):
     if X.key_offset({"type": "keyword", "data": {"anim": "slide_cross"}}) != 0.4 or \
             X.graphic_kinds(X.scfg({})["graphics"], {"type": "keyword", "data": {"color": "danger"}})[0] != "impact":
         errs.append("SFX keyword")
+    g = G.from_onscreen_text("3 Jutaan -> Aman?", "keyword")["data"]
+    if (g["anim"], g["from"], g["text"]) != ("scramble", "3 Jutaan", "Aman?"):
+        errs.append(f"konversi scramble: {g}")
+    st_g = {"type": "keyword", "dur": 2.0, "data": G.from_onscreen_text("Siang / Malam / Zoom", "keyword")["data"]}
+    if st_g["data"].get("anim") != "stack" or X.repeats(st_g) != [0.3, 0.6]:
+        errs.append(f"stack: {st_g['data']} {X.repeats(st_g)}")
+    ex = X.expand([{"start": 1.0, "end": 1.2, "key": 1.05, "repeat": [0.3, 0.6]}])
+    if [round(x["start"], 2) for x in ex] != [1.0, 1.3, 1.6]:
+        errs.append(f"expand: {ex}")
+    if X.key_offset({"type": "keyword", "data": {"anim": "scramble", "from": "A"}}) != 0.35:
+        errs.append("kunci scramble")
+    _, e = G.validate("S1", {"type": "keyword", "data": {"text": "X", "anim": "stack", "items": ["a"]}})
+    if len(e) != 1:
+        errs.append(f"validasi stack: {e}")
+    from autocut_lib import motion as M
+    kd = os.path.join(WORK, "keyword", "anim")
+    its = []
+    for i, d in enumerate([{"text": "AMAN?", "from": "3 JUTAAN", "anim": "scramble"}, st_g["data"]]):
+        gg, e = G.validate(f"K{i}", {"type": "keyword", "data": d})
+        its.append({"row": f"K{i}", "status": "ok", "start": 0, "dur": 1.2, "start_frame": 0, "end_frame": 30,
+                    "position": "top", **gg})
+    for x in M.render_graphics({"graphics": {}}, its, 1080, 1920, 25, kd):
+        f = os.path.join(kd, x["file"])
+        a0, a1 = _frame(f, 1, (108, 192), seek=0.0), _frame(f, 1, (108, 192), seek=1.1)
+        if a0 is None or a1 is None or (a0 == a1).all():
+            errs.append(f"{x['data']['anim']}: frame awal = akhir (tidak beranimasi)")
     rd = os.path.join(WORK, "keyword", "short")
     out = run(ROOT, "short", rd, fix, extra={
         "graphics": {"enabled": True, "onscreen_style": "keyword", "keyword_auto_place": True},

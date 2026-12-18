@@ -2,7 +2,9 @@
      data: {text, sub?, anim: pop | zoom_blur | slide_cross, color: accent | danger | #hex, angle?: derajat}
      pop        : langsung tampil, membesar 1,25 -> 1 dalam 0,12 dtk
      zoom_blur  : dari kecil (0,2) + blur + 2 bayangan jejak, penuh dalam 0,17 dtk
-     slide_cross: baris 1 masuk dari kanan, baris 2 dari kiri, berhenti di 0,4 dtk -->
+     slide_cross: baris 1 masuk dari kanan, baris 2 dari kiri, berhenti di 0,4 dtk
+     scramble   : huruf acak berubah jadi teks dalam 0,4 dtk (data.from = kata awal, tampil 0,35 dtk dulu)
+     stack      : kartu gelap bertumpuk miring, satu per data.step dtk (data.items, atau text + sub) -->
 <style>
 .kw{display:flex;flex-direction:column;align-items:center;text-align:center;line-height:.95;text-transform:uppercase}
 .kw .l{font-weight:900;letter-spacing:.005em;-webkit-text-stroke:.085em rgba(10,10,12,.95);paint-order:stroke fill;
@@ -11,13 +13,22 @@
 .nw .l{white-space:nowrap}
 #ghosts{position:absolute;inset:0;pointer-events:none}
 .gh{position:absolute;opacity:.35;filter:blur(3px)}
+.st{display:flex;flex-direction:column;align-items:center}
+.cd{background:rgba(14,14,16,.88);border-radius:.14em;padding:.06em .3em .1em;margin-top:-.08em;
+    box-shadow:0 .08em .25em rgba(0,0,0,.55);white-space:nowrap}
+.cd .l{-webkit-text-stroke:0;text-shadow:none}
+.sc{font-variant-numeric:tabular-nums}
 </style>
 <script>
 const BASE = VERTICAL ? 230 : 160;
 const KW_COLOR = {accent: CFG.STYLE.keyword_color || '#FFE81A', danger: CFG.STYLE.danger || '#E8262B'};
 const ANIM = DATA.anim || 'pop';
 const ANGLE = +DATA.angle || 0;
-let lines = [];
+let lines = [], cards = [], scr = null;
+const STEP = +DATA.step || 0.3;
+const SCR_T0 = DATA.from ? 0.35 : 0, SCR_LEN = 0.4;
+const GLYPH = 'ABCDEFGHJKLMNPRSTUVWXYZ0123456789#%?!';
+function hash(a, b) { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return (h ^ (h >>> 16)) >>> 0; }
 // area kiri/kanan (teks vertikal di samping produk) & teks miring > 45 derajat: zona tinggi di sisi itu
 function place() {
   const P = CFG.POS;
@@ -35,10 +46,21 @@ function place() {
 function setup() {
   const col = KW_COLOR[DATA.color] || (String(DATA.color || '').startsWith('#') ? DATA.color : KW_COLOR.accent);
   const fam = `'${CFG.STYLE.keyword || 'Archivo Black'}','Archivo Black','Arial Black',var(--display)`;
-  const L = [`<div class="l" style="color:${esc(col)}">${esc(DATA.text)}</div>`];
+  if (ANIM === 'stack') {
+    const items = (DATA.items && DATA.items.length ? DATA.items : [DATA.text, DATA.sub].filter(Boolean)).map(String);
+    g.innerHTML = `<div class="kw st" style="font-family:${fam}">` + items.map((x, i) =>
+      `<div class="cd" style="transform:rotate(${[-4, 3, -2, 4, -3][i % 5]}deg)"><div class="l" style="color:${esc(col)}">${esc(x)}</div></div>`).join('') + '</div>';
+    cards = [...g.querySelectorAll('.cd')];
+    return {anim: (cards.length - 1) * STEP + 0.2, preview: (cards.length - 1) * STEP + 0.2};
+  }
+  const L = [`<div class="l${ANIM === 'scramble' ? ' sc' : ''}" style="color:${esc(col)}">${esc(DATA.text)}</div>`];
   if (DATA.sub) L.push(`<div class="l s" style="color:${esc(col)}">${esc(DATA.sub)}</div>`);
   g.innerHTML = `<div class="kw" style="font-family:${fam}">${L.join('')}</div>`;
   lines = [...g.querySelectorAll('.l')];
+  if (ANIM === 'scramble') {
+    scr = {el: lines[0], to: String(DATA.text).toUpperCase(), from: String(DATA.from || '').toUpperCase()};
+    return {anim: SCR_T0 + SCR_LEN + 0.05, preview: SCR_T0 + SCR_LEN + 0.1};
+  }
   if (ANIM === 'zoom_blur') {             // 2 bayangan jejak di belakang teks
     const kw = g.firstChild;
     for (const o of [0.35, 0.2]) {
@@ -72,6 +94,25 @@ function render(t) {
       const dir = (i % 2 === 0) ? 1 : -1;
       el.style.transform = `translateX(${dir * d * (1 - p)}px)`;
     });
+  } else if (ANIM === 'stack') {
+    g.style.transform = `scale(1)${rot}`;
+    cards.forEach((el, i) => {
+      const p = easeOut(prog(t, i * STEP, i * STEP + 0.12));
+      const r = [-4, 3, -2, 4, -3][i % 5];
+      el.style.opacity = t < i * STEP ? 0 : 1;
+      el.style.transform = `translateY(${(1 - p) * 0.5}em) scale(${lerp(1.3, 1, p)}) rotate(${r}deg)`;
+    });
+  } else if (ANIM === 'scramble') {
+    const p0 = easeOut(prog(t, 0, 0.1));
+    g.style.transform = `scale(${lerp(1.2, 1, p0)})${rot}`;
+    const {el, to, from} = scr, f = Math.round(t * FPS);
+    if (from && t < SCR_T0) el.textContent = from;
+    else if (t >= SCR_T0 + SCR_LEN) el.textContent = to;
+    else {
+      const q = prog(t, SCR_T0, SCR_T0 + SCR_LEN);
+      el.textContent = [...to].map((c, i) => (c === ' ' || q >= (i + 1) / to.length) ? c
+                                                : GLYPH[hash(i + 1, f + 7) % GLYPH.length]).join('');
+    }
   } else {                                                // pop
     const p = easeOut(prog(t, 0, 0.12));
     g.style.transform = `scale(${lerp(1.25, 1, p)})${rot}`;

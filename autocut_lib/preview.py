@@ -269,7 +269,9 @@ def build(cfg, root, rev=None):
                   f"box=1:boxcolor=black@0.35:boxborderw=6:x=w-tw-{size}:y={size}[vl]")
         v = "[vl]"
     fl.append(f"{v}format=yuv420p[vout]")
-    sfx = [x["sfx"] for x in list(trans) + list(gfx) if x.get("sfx") and os.path.exists(x["sfx"].get("file", ""))]
+    from .sfx import expand as _sfx_expand
+    sfx = _sfx_expand([x["sfx"] for x in list(trans) + list(gfx)
+                       if x.get("sfx") and os.path.exists(x["sfx"].get("file", ""))])
     a_lab = ["[vo]"]
     fl.append(f"[1:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=duration={total_f / fps:.4f}[vo]")
     for j, x in enumerate(sfx):

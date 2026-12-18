@@ -29,7 +29,8 @@ TYPES = {
     "line_chart": (3, ["log"]),
 }
 POSITIONS = ("top", "center", "bottom")
-KW_ANIMS = ("pop", "zoom_blur", "slide_cross")
+KW_ANIMS = ("pop", "zoom_blur", "slide_cross", "scramble", "stack")
+STACK_STEP = 0.3        # detik antar kartu animasi stack (bisa diganti data.step)
 # kata yang membuat judul keyword berwarna "danger" (merah) saat dikonversi dari onscreen_text
 DANGER_WORDS = ("kekurangan", "minus", "sayangnya", "buruk", "jelek", "lemot", "lambat", "panas", "lag", "boros",
                 "mahal", "kecewa", "gagal", "rusak", "parah", "mimpi buruk", "kebanting", "kalah")
@@ -140,6 +141,20 @@ def validate(rid, g):
         data = keyword_defaults(data)
         if data["anim"] not in KW_ANIMS:
             errs.append(f"{rid}: keyword.anim harus {' | '.join(KW_ANIMS)}")
+        if data["anim"] == "stack":
+            it = data.get("items")
+            if it is None and not data.get("sub"):
+                errs.append(f"{rid}: keyword stack butuh items (2-5 teks) atau sub")
+            elif it is not None and (not isinstance(it, list) or not 2 <= len(it) <= 5
+                                     or not all(isinstance(x, (str, int, float)) and str(x).strip() for x in it)):
+                errs.append(f"{rid}: keyword.items harus daftar 2-5 teks")
+            try:
+                if not 0.1 <= float(data.get("step", STACK_STEP)) <= 1.0:
+                    raise ValueError
+            except (TypeError, ValueError):
+                errs.append(f"{rid}: keyword.step harus 0.1-1.0 detik")
+        if data.get("from") is not None and not str(data["from"]).strip():
+            errs.append(f"{rid}: keyword.from kosong")
         c = str(data.get("color"))
         if c not in ("accent", "danger") and not re.fullmatch(r"#[0-9a-fA-F]{6}", c):
             errs.append(f"{rid}: keyword.color harus accent | danger | #RRGGBB")
@@ -206,10 +221,16 @@ def from_onscreen_text(text, style="classic"):
         return None
     if style == "keyword":
         clean = text.replace("*", "")
+        morph = [p.strip() for p in re.split(r"\s*(?:->|→)\s*", clean) if p.strip()]
         parts = [p.strip() for p in re.split(r"\s*/\s*|\n", clean) if p.strip()]
-        data = {"text": parts[0]}
-        if len(parts) > 1:
-            data["sub"] = " ".join(parts[1:])
+        if len(morph) == 2:                               # "3JUTAAN -> AMAN?" = huruf diacak berubah jadi kata baru
+            data = {"text": morph[1], "from": morph[0], "anim": "scramble"}
+        elif len(parts) > 2:                              # "A / B / C" = kartu bertumpuk
+            data = {"text": parts[0], "items": parts[:5], "anim": "stack"}
+        else:
+            data = {"text": parts[0]}
+            if len(parts) > 1:
+                data["sub"] = " ".join(parts[1:])
         low = clean.lower()
         if any(re.search(r"\b" + re.escape(w) + r"\b", low) for w in DANGER_WORDS):
             data["color"] = "danger"

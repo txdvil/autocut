@@ -44,6 +44,7 @@ DEFAULTS = {
         "pop_text": ["pop", "click"], "big_number": ["pop", "impact"], "counter": ["tick", "pop"],
         "keyword": ["pop", "click"], "keyword:zoom_blur": ["pop", "swish", "click"],
         "keyword:slide_cross": ["swish", "whoosh", "pop"], "keyword:danger": ["impact", "boom", "pop"],
+        "keyword:scramble": ["glitch", "tick", "click"], "keyword:stack": ["swish", "whoosh", "pop"],
         "from_to": ["swipe", "whoosh", "pop"], "box": ["click", "pop"], "spec_card": ["click", "pop"],
         "compare_labels": ["click", "pop"], "bar_chart": ["riser", "click"], "highlight": ["draw", "ding", "click"],
         "chapter": ["impact", "whoosh"], "source_card": ["shutter", "click"], "line_chart": ["riser", "click"],
@@ -70,14 +71,39 @@ TONE_DB = {"antusias": 2.0, "kagum": 1.0, "netral": -2.0, "serius": 0.0, "kecewa
 KEY = {"pop_text": 0.1, "big_number": 0.1, "counter": 0.0, "from_to": 0.3, "box": 0.1, "spec_card": 0.1,
        "compare_labels": 0.1, "bar_chart": 0.4, "highlight": 0.25, "chapter": 0.0, "source_card": 0.0,
        "line_chart": 0.1}
-KEY_ANIM = {"pop": 0.0, "zoom_blur": 0.17, "slide_cross": 0.4}     # keyword: momen kunci per animasi
+KEY_ANIM = {"pop": 0.0, "zoom_blur": 0.17, "slide_cross": 0.4, "scramble": 0.0, "stack": 0.06}
 
 
 def key_offset(g):
     """Detik dari grafis muncul sampai momen kunci animasinya."""
     if g.get("type") == "keyword":
-        return KEY_ANIM.get((g.get("data") or {}).get("anim") or "pop", 0.0)
+        d = g.get("data") or {}
+        if d.get("anim") == "scramble" and d.get("from"):
+            return 0.35                       # kata awal tampil dulu, acak huruf mulai di 0,35 dtk
+        return KEY_ANIM.get(d.get("anim") or "pop", 0.0)
     return KEY.get(g.get("type"), 0.1)
+
+
+def repeats(g):
+    """Bunyi tambahan (detik setelah bunyi pertama): stack = 1 bunyi per kartu berikutnya."""
+    d = g.get("data") or {}
+    if g.get("type") != "keyword" or d.get("anim") != "stack":
+        return []
+    from .grafis import STACK_STEP
+    n = len(d.get("items") or [d.get("text"), d.get("sub")])
+    step = float(d.get("step", STACK_STEP))
+    return [round(i * step, 3) for i in range(1, n) if i * step < (g.get("dur") or 9) - 0.1]
+
+
+def expand(items):
+    """Klip SFX untuk XML/preview: tiap s['repeat'] jadi salinan yang digeser."""
+    out = []
+    for s in items:
+        out.append(s)
+        for off in s.get("repeat") or []:
+            out.append({**s, "start": round(s["start"] + off, 3), "end": round(s["end"] + off, 3),
+                        "key": round(s.get("key", s["start"]) + off, 3), "repeat": []})
+    return out
 
 
 def graphic_kinds(m, g):
@@ -353,7 +379,7 @@ def for_graphics(cfg, graphics):
         gain = _gain(S["level_db_graphics"], s["peak_db"], g.get("tone"), g.get("energy"))
         g["sfx"] = {"file": s["path"], "rel": s["rel"], "kind": s["kind"], "start": round(key_t - s["peak"] + s["onset"], 3),
                     "end": round(key_t - s["peak"] + s["end"], 3), "src_in": s["onset"], "gain_db": gain,
-                    "info": s, "key": round(key_t, 3),
+                    "info": s, "key": round(key_t, 3), **({"repeat": repeats(g)} if repeats(g) else {}),
                     "reason": f"{s['kind']} untuk {g['type']}; puncak di momen kunci (+{key_off:.2f} dtk)"
                               + _tone_note(g)}
         n += 1

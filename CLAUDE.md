@@ -81,7 +81,7 @@ kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render gr
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
 di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7) · **v0.9.12** fase 2 bagian 1: `chapter` + `title_card`,
 `spec_card` (langkah 8a) · **v0.9.13** fase 2 lengkap: `compare_labels`, `bar_chart`, `highlight`,
-`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser. · **v0.9.21** chatbot revisi tahap R1 (CLI `--revise`). · **v0.9.22** panel chat Revisi di aplikasi (R2). · **v0.9.23** revisi grafis + jawaban lebih kaya (R3). · **v0.9.24** larangan klip permanen + belajar dari revisi (R4). · **v0.9.25** chat revisi memilih shot pengganti dengan melihat thumbnail. · **v0.9.26** preview MP4 tanpa Premiere (P1, CLI `--preview`). · **v0.9.27** pemutar preview di aplikasi & laporan (P2). · **v0.9.28** preview otomatis (P3, `preview.auto`). · **v0.9.29** subtitle per kata Shorts (K1, `captions`). · **v0.9.30** judul kata kunci `keyword` (K2) + posisi/sudut dari B-roll + SFX per animasi.
+`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser. · **v0.9.21** chatbot revisi tahap R1 (CLI `--revise`). · **v0.9.22** panel chat Revisi di aplikasi (R2). · **v0.9.23** revisi grafis + jawaban lebih kaya (R3). · **v0.9.24** larangan klip permanen + belajar dari revisi (R4). · **v0.9.25** chat revisi memilih shot pengganti dengan melihat thumbnail. · **v0.9.26** preview MP4 tanpa Premiere (P1, CLI `--preview`). · **v0.9.27** pemutar preview di aplikasi & laporan (P2). · **v0.9.28** preview otomatis (P3, `preview.auto`). · **v0.9.29** subtitle per kata Shorts (K1, `captions`). · **v0.9.30** judul kata kunci `keyword` (K2) + posisi/sudut dari B-roll + SFX per animasi. · **v0.9.31** animasi `scramble` ("A -> B") & `stack` ("A / B / C", SFX per kartu).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -300,7 +300,9 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   (classic | keyword), `keyword_auto_place`, `font_keyword` (Archivo Black, fallback Arial Black), `keyword_color`
   #FFE81A, `danger_color` #E8262B — semua default = perilaku lama. Subtitle tetap tampil hanya saat judul di atas.
   SFX: `keyword` / `keyword:<anim>` / `keyword:danger` di `sfx.graphics`, `sfx.key_offset()` dipakai juga di revisi.
-  Kepadatan Shorts (1 per 2 beat) belum diubah. Berikutnya: scramble/stack, K4.
+  Kepadatan Shorts (1 per 2 beat) belum diubah.
+  v0.9.31: anim `scramble` (`from`) & `stack` (`items`, `step`), SFX stack 1 per kartu lewat `sfx.repeat`/`expand`.
+  Berikutnya: K4 (label objek, kartu foto, CTA).
 - Teks layar otomatis: render video transparan (ProRes 4444/PNG alpha) di track atas + ekspor SRT; usulan field
   `text_style`: "pop" (oranye #FF8A3D, outline gelap, font Anton, membesar 0,2 dtk) | "counter" | "box".
   **Diperluas jadi fitur grafis: lihat `docs/autocut-spec/SPEC-grafis-autocut.md`** (field `graphic`, tipe grafis,

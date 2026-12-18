@@ -1,6 +1,6 @@
 # Rancangan: subtitle kinetik + judul kata kunci beranimasi + SFX (Shorts)
 
-Status: **K1 selesai (v0.9.29), K2 + SFX K3 dasar selesai (v0.9.30)**; scramble/stack, K4 belum. Referensi: Short gaya review HP (55 dtk, 720x1280, 30 fps), dianalisis
+Status: **K1 selesai (v0.9.29), K2 + SFX K3 dasar selesai (v0.9.30), scramble/stack (v0.9.31)**; K4 belum. Referensi: Short gaya review HP (55 dtk, 720x1280, 30 fps), dianalisis
 frame per frame + audio (tidak disimpan di repo). Tujuannya meniru *jenis* gayanya, bukan desain channel itu.
 
 ## 1. Hasil analisis video contoh
@@ -76,6 +76,12 @@ Durasi tampil judul: 1–2,2 dtk (biasanya sampai cut berikutnya). Hilang = lang
 - Subtitle tetap tampil saat judul di **atas**; judul di tengah/bawah/samping menyembunyikan subtitle.
 - Aturan kepadatan Shorts lama tetap berlaku (maks 1 grafis per 2 beat); di contoh hampir tiap cut punya judul —
   belum diubah, menunggu pendapat user setelah mencoba.
+
+**v0.9.31:** `scramble` = huruf acak (deterministik per frame) berubah jadi teks kiri→kanan dalam 0,4 dtk;
+`data.from` = kata awal tampil 0,35 dtk dulu (onscreen_text "3 JUTAAN -> AMAN?" atau "→"). `stack` = kartu gelap
+miring bertumpuk, 1 kartu per `data.step` (0,3 dtk), `data.items` 2–5 teks (onscreen_text "A / B / C", 3+ bagian;
+atau text + sub). SFX: `keyword:scramble` → glitch/tick/click di awal acak; `keyword:stack` → swish/whoosh/pop,
+satu bunyi per kartu (`sfx["repeat"]` = offset, `sfx.expand` membuat salinannya di XML & preview).
 
 ### K3 — SFX untuk K2 (memakai sistem `sfx.graphics` yang ada)
 Dikerjakan untuk keyword (v0.9.30): kunci peta `keyword`, `keyword:<anim>`, `keyword:danger` di `sfx.graphics`,
