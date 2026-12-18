@@ -232,7 +232,10 @@ def font_installed(name):
 def style(gcfg):
     return {"accent": gcfg.get("accent") or "#FF8A3D",
             "display": gcfg.get("font_display") or "Anton",
-            "text": gcfg.get("font_text") or "Inter"}
+            "text": gcfg.get("font_text") or "Inter",
+            "keyword": gcfg.get("font_keyword") or "Archivo Black",
+            "keyword_color": gcfg.get("keyword_color") or "#FFE81A",
+            "danger": gcfg.get("danger_color") or "#E8262B"}
 
 
 # ------------------------------------------------------------------ halaman template
@@ -369,6 +372,8 @@ def render_graphics(cfg, items, w, h, fps, out_dir):
         if not font_installed(st[role]):
             warn(f"Font {st[role]} belum terpasang -> sementara pakai {FALLBACK[role]}. Pasang {st[role]} "
                  "(Google Fonts, gratis) supaya sesuai spesifikasi.")
+    if any(x["type"] == "keyword" for x in todo) and not font_installed(st["keyword"]):
+        warn(f"Font judul {st['keyword']} belum terpasang -> sementara pakai Arial Black (Google Fonts, gratis)")
     gdir = os.path.join(out_dir, "graphics")
     os.makedirs(gdir, exist_ok=True)
     ff = ffmpeg_path()

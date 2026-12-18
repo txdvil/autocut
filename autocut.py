@@ -138,7 +138,7 @@ def main():
     if sb and cfg["graphics"].get("enabled"):
         if cfg["graphics"].get("ai_suggest"):
             sugg = _suggest_graphics(cfg, sb, sb_path, tr, _anchors, beats)
-        gfx_all, gfx = _schedule_graphics(cfg, sb, tr, beats, _anchors, clipmap)
+        gfx_all, gfx = _schedule_graphics(cfg, sb, tr, beats, _anchors, clipmap, shots)
 
     trans = sfx_rows = None
     if (cfg.get("transitions") or {}).get("enabled"):
@@ -241,7 +241,7 @@ def _place_sfx(cfg, tr, trans, graphics):
     return rows
 
 
-def _schedule_graphics(cfg, sb, tr, beats, anchors, clipmap):
+def _schedule_graphics(cfg, sb, tr, beats, anchors, clipmap, shots=None):
     """Langkah 3 SPEC-grafis: waktu muncul dari trigger_word + aturan gaya. Hasil: graphics_plan.json."""
     from autocut_lib.config import out_path
     from autocut_lib.export_xml import resolve_format
@@ -255,6 +255,9 @@ def _schedule_graphics(cfg, sb, tr, beats, anchors, clipmap):
         log(f"    {x['row']:4s} {x['type']:12s} {when:18s} {x['status']}" + (f" ({x['note']})" if x["note"] else ""))
     kept = sum(1 for x in items if x["status"] != "dibatalkan")
     log(f"    {kept} dari {len(items)} grafis dijadwalkan")
+    if kept and shots and cfg["graphics"].get("keyword_auto_place"):
+        from autocut_lib.kwplace import place
+        place(cfg, items, shots, clipmap, w, h, cfg["project"]["output_dir"])
     done = []
     if kept:
         from autocut_lib.motion import MotionError, render_graphics

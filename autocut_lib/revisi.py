@@ -1211,7 +1211,7 @@ def _sfx_fix(rc, st, tr):
                 fails.append(f"SFX {_who(x)}: file '{w['file']}' tidak ada, SFX lama tetap dipakai")
                 continue
             s = hit[0]
-            key = x["time"] if is_t else x["sfx"]["key"] if x.get("sfx") else x["start"] + sfx.KEY.get(x["type"], 0.1)
+            key = x["time"] if is_t else x["sfx"]["key"] if x.get("sfx") else x["start"] + sfx.key_offset(x)
             gain = sfx._gain(S["level_db"] if is_t else S["level_db_graphics"], s["peak_db"], x.get("tone"), x.get("energy"))
             x["sfx"] = {"file": s["path"], "rel": s["rel"], "kind": s["kind"], "start": round(key - s["peak"] + s["onset"], 3),
                         "end": round(key - s["peak"] + s["end"], 3), "src_in": s["onset"], "gain_db": gain, "info": s,

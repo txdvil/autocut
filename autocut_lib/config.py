@@ -50,6 +50,11 @@ DEFAULTS = {
         "font_text": "Inter",
         "accent": "#FF8A3D",
         "ai_suggest": False,     # usulan grafis oleh AI (spesifikasi bagian 5)
+        "keyword_auto_place": False,   # K2: AI vision memilih area kosong + sudut judul keyword per B-roll
+        "onscreen_style": "classic",   # onscreen_text -> classic (big_number/pop_text) | keyword (judul K2)
+        "font_keyword": "Archivo Black",   # judul keyword (K2); tidak terpasang -> Anton
+        "keyword_color": "#FFE81A",
+        "danger_color": "#E8262B",
     },
     "transitions": {
         "enabled": False,        # transisi video dari folder aset (lihat autocut_lib/transisi.py)

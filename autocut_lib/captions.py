@@ -174,7 +174,9 @@ def hidden_spans(graphics):
     """Rentang frame grafis yang tampil (subtitle disembunyikan di sana)."""
     return sorted((g["start_frame"], g["end_frame"]) for g in graphics or []
                   if g.get("status") != "dibatalkan" and g.get("start_frame") is not None
-                  and not g.get("persistent"))
+                  and not g.get("persistent")
+                  # judul keyword di atas tampil BERSAMA subtitle (seperti contoh); tengah/bawah = bertumpuk
+                  and not (g.get("type") == "keyword" and g.get("position") == "top"))
 
 
 def plan(cfg, transcript, fps, hook_sec=0.0, graphics=None):

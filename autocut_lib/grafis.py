@@ -18,6 +18,7 @@ TYPES = {
     "from_to": (1, ["from", "to"]),
     "box": (1, ["text"]),
     "pop_text": (1, ["text"]),
+    "keyword": (1, ["text"]),
     "spec_card": (2, ["title", "lines"]),
     "compare_labels": (2, ["items"]),
     "bar_chart": (2, ["bars"]),
@@ -28,6 +29,22 @@ TYPES = {
     "line_chart": (3, ["log"]),
 }
 POSITIONS = ("top", "center", "bottom")
+KW_ANIMS = ("pop", "zoom_blur", "slide_cross")
+# kata yang membuat judul keyword berwarna "danger" (merah) saat dikonversi dari onscreen_text
+DANGER_WORDS = ("kekurangan", "minus", "sayangnya", "buruk", "jelek", "lemot", "lambat", "panas", "lag", "boros",
+                "mahal", "kecewa", "gagal", "rusak", "parah", "mimpi buruk", "kebanting", "kalah")
+
+
+def keyword_defaults(data):
+    """Lengkapi data keyword: anim otomatis (2 baris -> slide_cross, kata pendek berangka -> zoom_blur, lain
+    -> pop), color accent. Deterministik (tidak acak)."""
+    d = dict(data)
+    if not d.get("anim"):
+        t = str(d.get("text") or "")
+        d["anim"] = ("slide_cross" if d.get("sub") else
+                     "zoom_blur" if len(t) <= 10 and re.search(r"\d", t) else "pop")
+    d.setdefault("color", "accent")
+    return d
 COUNTER_FORMATS = ("number", "duration", "percent")
 _NUM = re.compile(r"(Rp\.?\s?)?(\d+(?:[.,]\d+)*)\s*([A-Za-z%\"]+)?", re.I)
 
@@ -119,6 +136,21 @@ def validate(rid, g):
                 float(str(data.get("value")).replace(",", "."))
             except (TypeError, ValueError):
                 errs.append(f"{rid}: counter.value harus angka, mis. 37.27")
+    if tp == "keyword":
+        data = keyword_defaults(data)
+        if data["anim"] not in KW_ANIMS:
+            errs.append(f"{rid}: keyword.anim harus {' | '.join(KW_ANIMS)}")
+        c = str(data.get("color"))
+        if c not in ("accent", "danger") and not re.fullmatch(r"#[0-9a-fA-F]{6}", c):
+            errs.append(f"{rid}: keyword.color harus accent | danger | #RRGGBB")
+        if data.get("angle") not in (None, ""):
+            try:
+                a = float(data["angle"])
+                if not -90 <= a <= 90:
+                    raise ValueError
+                data["angle"], data["angle_fixed"] = a, True
+            except (TypeError, ValueError):
+                errs.append(f"{rid}: keyword.angle harus derajat -90..90")
     if tp == "spec_card" and isinstance(data.get("lines"), list) and len(data["lines"]) > 2:
         errs.append(f"{rid}: spec_card maksimal 2 baris")
     if tp == "bar_chart" and isinstance(data.get("bars"), list) and len(data["bars"]) > 6:
@@ -166,11 +198,22 @@ def validate(rid, g):
     return out, errs
 
 
-def from_onscreen_text(text):
-    """Kompatibilitas storyboard lama: onscreen_text -> big_number (kalau ada angka) atau pop_text."""
+def from_onscreen_text(text, style="classic"):
+    """Kompatibilitas storyboard lama: onscreen_text -> big_number (kalau ada angka) atau pop_text.
+    style "keyword" (graphics.onscreen_style): judul keyword; "A / B" -> text A + sub B; kata negatif -> danger."""
     text = str(text or "").strip()
     if not text:
         return None
+    if style == "keyword":
+        clean = text.replace("*", "")
+        parts = [p.strip() for p in re.split(r"\s*/\s*|\n", clean) if p.strip()]
+        data = {"text": parts[0]}
+        if len(parts) > 1:
+            data["sub"] = " ".join(parts[1:])
+        low = clean.lower()
+        if any(re.search(r"\b" + re.escape(w) + r"\b", low) for w in DANGER_WORDS):
+            data["color"] = "danger"
+        return {"type": "keyword", "data": keyword_defaults(data), "converted": True}
     m = _NUM.search(text)
     if m:
         value = (m.group(1) or "").replace(" ", "").replace(".", "") + m.group(2)
@@ -322,7 +365,8 @@ def apply_to_storyboard(cfg, sb, warn=print):
                 g["data_ref"], g["data_file"] = ref, path
             errs += e
         else:
-            g = from_onscreen_text(r["onscreen_text"])
+            g = from_onscreen_text(r["onscreen_text"],
+                                   str((cfg.get("graphics") or {}).get("onscreen_style") or "classic").lower())
         if g:
             r["graphic"] = g
     # chapter: nomor & jumlah bagian otomatis kalau tidak ditulis ("Performa 4/7")
@@ -420,6 +464,8 @@ def schedule(sb, transcript, beats, anchors, fps, vertical, warn=print):
         for key in ("data", "data_ref"):
             if key in g:
                 it[key] = g[key]
+        if g["type"] == "keyword":
+            it["pos_fixed"] = bool(g.get("position"))
         start = a["start"]
         if it["trigger_word"]:
             t1 = tok_at(anchors[k + 1]["word_index"]) if k + 1 < len(anchors) else len(toks)

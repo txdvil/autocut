@@ -54,6 +54,9 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
   7l. subtitle per kata K1 (captions.enabled, Shorts + grafis): token (angka kata -> digit, 5.000MAH, Rp, tahun,
       ?), klip captions/S01.mov ProRes 4444 alpha dengan jumlah frame benar, track di atas grafis, tidak tampil
       saat grafis tampil, SRT = timeline, laporan, ikut di XML revisi & preview; mode panjang tidak berubah
+  7m. judul kata kunci K2 (graphics.onscreen_style keyword + keyword_auto_place): onscreen_text -> keyword
+      (A / B -> sub, kata negatif -> danger, anim otomatis), validasi, posisi AI (mock), teks tegak di pita samping,
+      ProRes alpha, subtitle tetap tampil saat judul di atas & tidak bertumpuk saat judul di tempat lain
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -840,6 +843,66 @@ def captions_check(fix):
     return not errs
 
 
+def keyword_check(fix):
+    """K2: judul kata kunci (graphics.onscreen_style keyword + keyword_auto_place, Shorts)."""
+    sys.path.insert(0, ROOT)
+    from autocut_lib import grafis as G, sfx as X
+    from autocut_lib.media import ffprobe
+    errs = []
+    g = G.from_onscreen_text("HP 2 Juta / Layar di belakang?!", "keyword")
+    if g["type"] != "keyword" or g["data"] != {"text": "HP 2 Juta", "sub": "Layar di belakang?!",
+                                                "anim": "slide_cross", "color": "accent"}:
+        errs.append(f"konversi: {g}")
+    if G.from_onscreen_text("Sayangnya lemot", "keyword")["data"].get("color") != "danger":
+        errs.append("kata negatif tidak jadi danger")
+    if G.from_onscreen_text("90Hz", "keyword")["data"]["anim"] != "zoom_blur":
+        errs.append("angka pendek tidak zoom_blur")
+    if G.from_onscreen_text("5000 mAh")["type"] != "big_number":
+        errs.append("gaya classic berubah")
+    _, e = G.validate("S1", {"type": "keyword", "data": {"text": "X", "anim": "spin", "color": "ungu", "angle": 120}})
+    if len(e) != 3:
+        errs.append(f"validasi: {e}")
+    if X.key_offset({"type": "keyword", "data": {"anim": "slide_cross"}}) != 0.4 or \
+            X.graphic_kinds(X.scfg({})["graphics"], {"type": "keyword", "data": {"color": "danger"}})[0] != "impact":
+        errs.append("SFX keyword")
+    rd = os.path.join(WORK, "keyword", "short")
+    out = run(ROOT, "short", rd, fix, extra={
+        "graphics": {"enabled": True, "onscreen_style": "keyword", "keyword_auto_place": True},
+        "captions": {"enabled": True}})
+    gplan = json.load(open(os.path.join(out, "graphics_plan.json"), encoding="utf-8"))
+    shown = [x for x in gplan if x["status"] != "dibatalkan"]
+    if not shown or any(x["type"] != "keyword" for x in gplan):
+        errs.append(f"tipe grafis: {[x['type'] for x in gplan]}")
+    if not os.path.exists(os.path.join(out, "keyword_layout.json")) or \
+            any(x.get("position") not in ("top", "center", "bottom", "left", "right") for x in shown):
+        errs.append(f"posisi: {[x.get('position') for x in shown]}")
+    if any(abs(x["data"].get("angle") or 0) > 45 and x["position"] not in ("left", "right") for x in shown):
+        errs.append("teks tegak tidak di pita samping")
+    for x in shown:
+        f = os.path.join(out, x.get("file") or "-")
+        r = subprocess.run([ffprobe(), "-v", "error", "-show_entries", "stream=codec_name,pix_fmt", "-of", "json", f],
+                           capture_output=True, text=True)
+        stv = (json.loads(r.stdout or "{}").get("streams") or [{}])[0]
+        if stv.get("codec_name") != "prores" or "yuva" not in stv.get("pix_fmt", ""):
+            errs.append(f"{x['row']}: {stv}")
+    st = json.load(open(os.path.join(out, "autocut_state.json"), encoding="utf-8"))
+    cap = [(c["start_frame"] + u["f0"], c["start_frame"] + u["f1"]) for c in st.get("captions") or [] for u in c["words"]]
+    top = [x for x in shown if x["position"] == "top"]
+    if top and not any(a < x["end_frame"] and b > x["start_frame"] for x in top for a, b in cap):
+        errs.append("subtitle hilang saat judul di atas")
+    for x in shown:
+        if x["position"] != "top" and any(a < x["end_frame"] and b > x["start_frame"] for a, b in cap):
+            errs.append(f"subtitle bertumpuk dengan judul {x['row']} ({x['position']})")
+    if "G01_keyword.mov" not in open(os.path.join(out, "Tes short.xml"), encoding="utf-8").read():
+        errs.append("XML tanpa klip keyword")
+    info = ", ".join(f"{x['row']} {x['data']['anim']}/{x['position']}" for x in shown)
+    for e in errs:
+        print("  keyword: " + e)
+    print(f"  judul kata kunci K2 (konversi, validasi, posisi AI, render alpha, subtitle, SFX): "
+          f"{'OK' if not errs else 'GAGAL'}  [{info}]")
+    return not errs
+
+
 def preview_check(fix):
     """P1: preview MP4 dari status (rev1 & revisi): frame = sequence, isi frame dari klip & detik yang benar,
     cache potongan, revisi hanya merender shot yang berubah, XML tidak berubah."""
@@ -1445,6 +1508,7 @@ def main():
             zoom_ok = learn_check(fix) and zoom_ok
             zoom_ok = preview_check(fix) and zoom_ok
             zoom_ok = captions_check(fix) and zoom_ok
+            zoom_ok = keyword_check(fix) and zoom_ok
             zoom_ok = sfx_check(fix) and zoom_ok
     finally:
         cleanup_ref(tmp)

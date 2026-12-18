@@ -64,12 +64,13 @@ function placeZone() {
 function fit(base) {
   // kecilkan ukuran dasar sampai grafis muat di zona (ruang untuk outline/bayangan disisakan)
   const z = (typeof place === 'function') ? place() : placeZone();   // template boleh menaruh zona sendiri
-  g.style.maxWidth = (z.w - 24) + 'px';       // teks panjang pindah baris dulu sebelum dikecilkan
+  g.style.maxWidth = (z.mw || z.w - 24) + 'px';   // teks panjang pindah baris dulu sebelum dikecilkan (mw: teks diputar)
   let s = base;
   g.style.fontSize = s + 'px';
   for (let i = 0; i < 40; i++) {
     const r = g.getBoundingClientRect();
-    if (Math.max(r.width, g.scrollWidth) <= z.w - 24 && Math.max(r.height, g.scrollHeight) <= z.h - 24) break;
+    const fw = z.mw ? r.width : Math.max(r.width, g.scrollWidth), fh = z.mw ? r.height : Math.max(r.height, g.scrollHeight);
+    if (fw <= z.w - 24 && fh <= z.h - 24) break;   // z.mw: teks diputar -> ukur kotak setelah diputar
     s *= 0.94;
     g.style.fontSize = s + 'px';
   }

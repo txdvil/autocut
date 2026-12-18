@@ -1,6 +1,6 @@
 # Rancangan: subtitle kinetik + judul kata kunci beranimasi + SFX (Shorts)
 
-Status: **K1 selesai (v0.9.29)**; K2–K4 belum. Referensi: Short gaya review HP (55 dtk, 720x1280, 30 fps), dianalisis
+Status: **K1 selesai (v0.9.29), K2 + SFX K3 dasar selesai (v0.9.30)**; scramble/stack, K4 belum. Referensi: Short gaya review HP (55 dtk, 720x1280, 30 fps), dianalisis
 frame per frame + audio (tidak disimpan di repo). Tujuannya meniru *jenis* gayanya, bukan desain channel itu.
 
 ## 1. Hasil analisis video contoh
@@ -61,7 +61,25 @@ Durasi tampil judul: 1–2,2 dtk (biasanya sampai cut berikutnya). Hilang = lang
   memutar teks sejajar tepi produk kalau sudutnya jelas (|sudut| 20–90°), selain itu lurus.
 - Tampil sampai cut berikutnya (maks 2,5 dtk), hilang di cut.
 
+**Dikerjakan (v0.9.30):**
+- Tipe `keyword` di `grafis.TYPES`, data `{text, sub?, anim: pop|zoom_blur|slide_cross, color: accent|danger|#hex,
+  angle?}`; `anim` kosong → otomatis (ada `sub` → slide_cross, ≤10 huruf berangka → zoom_blur, lain → pop).
+- `graphics.onscreen_style: keyword` (default `classic` = perilaku lama): `onscreen_text` → keyword; "A / B" →
+  text + sub; kata negatif (kekurangan, sayangnya, lemot, mimpi buruk, kebanting, …) → `danger` merah.
+- Template `grafik/keyword.html`: font `graphics.font_keyword` (Archivo Black; belum terpasang → Arial Black),
+  kuning `keyword_color` #FFE81A, merah `danger_color` #E8262B, outline gelap. pop = 1,25→1 dalam 0,12 dtk;
+  zoom_blur = 0,2→1 + blur + 2 jejak dalam 0,17 dtk; slide_cross = baris 1 dari kanan, baris 2 dari kiri, 0,4 dtk.
+- `graphics.keyword_auto_place` (default mati): `kwplace.py`, 1 panggilan vision (`ai.caption`) per judul dari frame
+  B-roll yang sudah di-crop seperti di sequence → area `top|center|bottom|left|right` + sudut (|sudut| < 15 → 0).
+  Kiri/kanan = pita tegak, teks satu baris diputar ±90; sudut > 45 di area lain → pindah ke pita samping.
+  Cache `<output>/keyword_layout.json`. `position` yang ditulis di storyboard tidak diubah.
+- Subtitle tetap tampil saat judul di **atas**; judul di tengah/bawah/samping menyembunyikan subtitle.
+- Aturan kepadatan Shorts lama tetap berlaku (maks 1 grafis per 2 beat); di contoh hampir tiap cut punya judul —
+  belum diubah, menunggu pendapat user setelah mencoba.
+
 ### K3 — SFX untuk K2 (memakai sistem `sfx.graphics` yang ada)
+Dikerjakan untuk keyword (v0.9.30): kunci peta `keyword`, `keyword:<anim>`, `keyword:danger` di `sfx.graphics`,
+puncak di `sfx.KEY_ANIM` (pop 0, zoom_blur 0,17, slide_cross 0,4 dtk).
 | Animasi | Bunyi | Puncak |
 |---|---|---|
 | pop / zoom_blur | `pop` / `click` (pendek ≤0,15 dtk) | frame muncul |

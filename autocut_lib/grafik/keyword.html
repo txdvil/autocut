@@ -1,0 +1,80 @@
+<!-- keyword (K2): judul kata kunci tebal & lebar (default kuning), 1-2 baris, beranimasi.
+     data: {text, sub?, anim: pop | zoom_blur | slide_cross, color: accent | danger | #hex, angle?: derajat}
+     pop        : langsung tampil, membesar 1,25 -> 1 dalam 0,12 dtk
+     zoom_blur  : dari kecil (0,2) + blur + 2 bayangan jejak, penuh dalam 0,17 dtk
+     slide_cross: baris 1 masuk dari kanan, baris 2 dari kiri, berhenti di 0,4 dtk -->
+<style>
+.kw{display:flex;flex-direction:column;align-items:center;text-align:center;line-height:.95;text-transform:uppercase}
+.kw .l{font-weight:900;letter-spacing:.005em;-webkit-text-stroke:.085em rgba(10,10,12,.95);paint-order:stroke fill;
+       text-shadow:0 .05em .12em rgba(0,0,0,.6);text-wrap:balance;max-width:100%}
+.kw .s{font-size:.8em;margin-top:.04em}
+.nw .l{white-space:nowrap}
+#ghosts{position:absolute;inset:0;pointer-events:none}
+.gh{position:absolute;opacity:.35;filter:blur(3px)}
+</style>
+<script>
+const BASE = VERTICAL ? 230 : 160;
+const KW_COLOR = {accent: CFG.STYLE.keyword_color || '#FFE81A', danger: CFG.STYLE.danger || '#E8262B'};
+const ANIM = DATA.anim || 'pop';
+const ANGLE = +DATA.angle || 0;
+let lines = [];
+// area kiri/kanan (teks vertikal di samping produk) & teks miring > 45 derajat: zona tinggi di sisi itu
+function place() {
+  const P = CFG.POS;
+  if (P === 'left' || P === 'right' || (Math.abs(ANGLE) > 45 && typeof P === 'string')) {
+    const zw = (SAFE.x1 - SAFE.x0) * 0.42;
+    g.classList.add('nw');                                  // teks tegak: satu baris memanjang
+    const x0 = P === 'right' ? SAFE.x1 - zw : P === 'left' ? SAFE.x0 : (SAFE.x0 + SAFE.x1 - zw) / 2;
+    Object.assign(zone.style, {left: x0 + 'px', top: SAFE.y0 + 'px', width: zw + 'px', height: (SAFE.y1 - SAFE.y0) + 'px'});
+    return {w: zw, h: SAFE.y1 - SAFE.y0, mw: 99999};   // satu baris; ukuran diatur fit() dari kotak setelah diputar
+  }
+  const z = placeZone();
+  if (ANGLE) z.mw = z.w - 24;            // teks miring: ukur kotak setelah diputar
+  return z;
+}
+function setup() {
+  const col = KW_COLOR[DATA.color] || (String(DATA.color || '').startsWith('#') ? DATA.color : KW_COLOR.accent);
+  const fam = `'${CFG.STYLE.keyword || 'Archivo Black'}','Archivo Black','Arial Black',var(--display)`;
+  const L = [`<div class="l" style="color:${esc(col)}">${esc(DATA.text)}</div>`];
+  if (DATA.sub) L.push(`<div class="l s" style="color:${esc(col)}">${esc(DATA.sub)}</div>`);
+  g.innerHTML = `<div class="kw" style="font-family:${fam}">${L.join('')}</div>`;
+  lines = [...g.querySelectorAll('.l')];
+  if (ANIM === 'zoom_blur') {             // 2 bayangan jejak di belakang teks
+    const kw = g.firstChild;
+    for (const o of [0.35, 0.2]) {
+      const c = kw.cloneNode(true); c.className = 'kw gh'; c.style.opacity = o; c.dataset.o = o;
+      g.appendChild(c);
+    }
+    g.style.position = 'relative';
+    for (const c of g.querySelectorAll('.gh')) Object.assign(c.style, {left: 0, top: 0, width: '100%'});
+  }
+  const len = {pop: 0.12, zoom_blur: 0.17, slide_cross: 0.4}[ANIM] || 0.12;
+  return {anim: len + 0.05, preview: ANIM === 'slide_cross' ? 0.4 : 0};
+}
+function render(t) {
+  const rot = ANGLE ? ` rotate(${ANGLE}deg)` : '';
+  g.style.opacity = 1;
+  if (ANIM === 'zoom_blur') {
+    const p = easeOut(prog(t, 0, 0.17));
+    g.style.transform = `scale(${lerp(0.2, 1, p)})${rot}`;
+    g.firstChild.style.filter = `blur(${lerp(6, 0, p)}px)`;
+    let k = 1;
+    for (const c of g.querySelectorAll('.gh')) {          // jejak tertinggal sedikit di belakang
+      const q = easeOut(prog(t - 0.03 * k, 0, 0.17));
+      c.style.transform = `scale(${lerp(0.2, 1, q) / Math.max(0.2, lerp(0.2, 1, p))})`;
+      c.style.opacity = p >= 1 ? 0 : c.dataset.o;
+      k++;
+    }
+  } else if (ANIM === 'slide_cross') {
+    const p = easeOut(prog(t, 0, 0.4)), d = W * 0.75;
+    g.style.transform = `scale(1)${rot}`;
+    lines.forEach((el, i) => {
+      const dir = (i % 2 === 0) ? 1 : -1;
+      el.style.transform = `translateX(${dir * d * (1 - p)}px)`;
+    });
+  } else {                                                // pop
+    const p = easeOut(prog(t, 0, 0.12));
+    g.style.transform = `scale(${lerp(1.25, 1, p)})${rot}`;
+  }
+}
+</script>

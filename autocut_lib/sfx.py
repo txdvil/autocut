@@ -42,6 +42,8 @@ DEFAULTS = {
     "tone": True,                  # nilai nada VO dengan AI (1 panggilan teks per video)
     "graphics": {                  # tipe grafis -> subfolder SFX (urutan = preferensi)
         "pop_text": ["pop", "click"], "big_number": ["pop", "impact"], "counter": ["tick", "pop"],
+        "keyword": ["pop", "click"], "keyword:zoom_blur": ["pop", "swish", "click"],
+        "keyword:slide_cross": ["swish", "whoosh", "pop"], "keyword:danger": ["impact", "boom", "pop"],
         "from_to": ["swipe", "whoosh", "pop"], "box": ["click", "pop"], "spec_card": ["click", "pop"],
         "compare_labels": ["click", "pop"], "bar_chart": ["riser", "click"], "highlight": ["draw", "ding", "click"],
         "chapter": ["impact", "whoosh"], "source_card": ["shutter", "click"], "line_chart": ["riser", "click"],
@@ -68,6 +70,24 @@ TONE_DB = {"antusias": 2.0, "kagum": 1.0, "netral": -2.0, "serius": 0.0, "kecewa
 KEY = {"pop_text": 0.1, "big_number": 0.1, "counter": 0.0, "from_to": 0.3, "box": 0.1, "spec_card": 0.1,
        "compare_labels": 0.1, "bar_chart": 0.4, "highlight": 0.25, "chapter": 0.0, "source_card": 0.0,
        "line_chart": 0.1}
+KEY_ANIM = {"pop": 0.0, "zoom_blur": 0.17, "slide_cross": 0.4}     # keyword: momen kunci per animasi
+
+
+def key_offset(g):
+    """Detik dari grafis muncul sampai momen kunci animasinya."""
+    if g.get("type") == "keyword":
+        return KEY_ANIM.get((g.get("data") or {}).get("anim") or "pop", 0.0)
+    return KEY.get(g.get("type"), 0.1)
+
+
+def graphic_kinds(m, g):
+    """Subfolder SFX untuk grafis: keyword:danger / keyword:<anim> didahulukan, lalu tipe, lalu "*"."""
+    if g.get("type") == "keyword":
+        d = g.get("data") or {}
+        for k in ([f"keyword:danger"] if d.get("color") == "danger" else []) + [f"keyword:{d.get('anim') or 'pop'}"]:
+            if m.get(k):
+                return m[k]
+    return m.get(g["type"], m.get("*", []))
 
 
 def scfg(cfg):
@@ -171,7 +191,7 @@ def assess(cfg, transcript, transitions, graphics):
     en = VoEnergy(cfg["project"]["vo"])
     for k, x in objs.items():
         x["tone"] = tones.get(k, "netral")
-        t = x["time"] if "time" in x else x["start"] + KEY.get(x["type"], 0.1)
+        t = x["time"] if "time" in x else x["start"] + key_offset(x)
         x["energy"] = en.at(t)
     if tones:
         log("    Nada VO: " + ", ".join(f"{k} {v}" for k, v in tones.items()))
@@ -308,10 +328,10 @@ def for_graphics(cfg, graphics):
     for g in sorted(graphics or [], key=lambda g: g["start"]):
         if g.get("status") == "dibatalkan" or not g.get("file"):
             continue
-        base = m.get(g["type"], m.get("*", []))
+        base = graphic_kinds(m, g)
         if not base:
             continue
-        key_off = KEY.get(g["type"], 0.1)
+        key_off = key_offset(g)
         key_t = g["start"] + key_off
         tone_dirs = S["tone_folders"].get(g.get("tone") or "", [])
         kinds = list(dict.fromkeys(k for k in list(tone_dirs) + list(base) if k in lib))

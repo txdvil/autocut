@@ -211,6 +211,11 @@ class Mock(Provider):
             meta = prompt.split("META:", 1)[1].split("\n", 1)[0]
             x = 0.2 + (int(hashlib.md5(meta.encode()).hexdigest(), 16) % 61) / 100
             return json.dumps({"x": round(x, 2)})
+        if "TASK:KEYWORD_PLACE" in prompt:
+            meta = prompt.split("META:", 1)[1].split("\n", 1)[0]
+            k = int(hashlib.md5(meta.encode()).hexdigest(), 16)
+            return json.dumps({"area": ("top", "bottom", "top")[k % 3], "angle": (0, 0, -80)[k // 3 % 3],
+                               "why": "mock"})
         if "TASK:PICK_SHOT" in prompt:
             if 'dicari: "zzz' in prompt:
                 return json.dumps({"pick": 0, "why": "mock: tidak ada yang sesuai", "confidence": 0.9})
