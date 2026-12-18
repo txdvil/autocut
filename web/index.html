@@ -244,6 +244,7 @@ summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
       <div class="hint">Zoom in / zoom out perlahan sepanjang durasi potongan, dipasang acak di sebagian klip (tidak berurutan). Zoom tidak pernah lebih kecil dari ukuran isi-penuh, jadi tidak ada garis hitam. Acakannya tetap sama untuk nama sequence yang sama.</div></div>
     <div class="row"><label>Grafis (Shorts)</label>
       <div class="inline"><label><input type="checkbox" id="gfx_on"> Motion graphic dari storyboard</label></div>
+      <div class="inline"><label title="Mode Shorts: setiap kata VO tampil satu per satu (putih, kapital), disembunyikan saat grafis tampil. Juga menulis file .srt"><input type="checkbox" id="sub_on"> Subtitle per kata (Shorts)</label></div>
       <div class="hint">Field <code>graphic</code> / <code>onscreen_text</code> di storyboard dirender jadi klip transparan di V2.</div></div>
     <div class="row"><label>Transisi</label>
       <div><div class="inline" style="align-items:center">
@@ -549,7 +550,7 @@ function load(c){
   const z=c.zoom||{}; $("zoom_on").checked=!!z.enabled; $("zoom_ratio").value=String(z.ratio??0.3); $("zoom_amount").value=String(z.amount??0.08); $("zoom_dir").value=z.direction||"random";
   if(!$("zoom_ratio").value) $("zoom_ratio").value="0.3"; if(!$("zoom_amount").value) $("zoom_amount").value="0.08";
   const gx=c.graphics||{}, tx=c.transitions||{}, fx=c.sfx||{};
-  $("gfx_on").checked=!!gx.enabled; $("tr_on").checked=!!tx.enabled; $("tr_freq").value=tx.frequency||"sedang";
+  $("gfx_on").checked=!!gx.enabled; $("sub_on").checked=!!(c.captions||{}).enabled; $("tr_on").checked=!!tx.enabled; $("tr_freq").value=tx.frequency||"sedang";
   $("tr_ratio").value=tx.max_ratio==null?"":String(tx.max_ratio);
   $("tr_folder").value=tx.folder||""; $("sfx_on").checked=!!fx.enabled; $("sfx_folder").value=fx.folder||"";
   $("markers").checked=!!s.markers; $("include_broll_audio").checked=!!s.include_broll_audio; $("allow_reuse").checked=!!s.allow_reuse;
@@ -577,6 +578,7 @@ function collect(){
     sequence:seq,
     zoom:{enabled:$("zoom_on").checked, ratio:+$("zoom_ratio").value, amount:+$("zoom_amount").value, direction:$("zoom_dir").value},
     graphics:{enabled:$("gfx_on").checked},
+    captions:{enabled:$("sub_on").checked},
     transitions:{enabled:$("tr_on").checked, frequency:$("tr_freq").value, max_ratio:$("tr_ratio").value===""?null:+$("tr_ratio").value, folder:$("tr_folder").value.trim()},
     sfx:{enabled:$("sfx_on").checked, folder:$("sfx_folder").value.trim()},
     transcribe:{engine:$("t_engine").value, model:$("t_model").value},

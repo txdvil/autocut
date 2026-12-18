@@ -51,6 +51,7 @@ AI memilih momen klip per beat (`plan.json`) → XML + `laporan.html`.
 | `sfx.py` | sound effect dari folder aset (`sfx`, default mati): hanya subfolder yang dipetakan (`sfx.transitions`), profil bunyi (onset/puncak/akhir/peak dB, cache `_autocut_sfx.json`, file > 8 dtk dilewati), pilihan deterministik, puncak di titik potong, Audio Levels di XML |
 | `revisi.py` | chatbot revisi R1 (`docs/RANCANGAN-chatbot-revisi.md`): `autocut_state.json` di akhir proses (= rev1), kalimat → AI TASK:REVISE → operasi JSON tetap → kode menerapkan → `<output>/revisi/revN/<seq> revN.xml` + laporan; `--revise "..."` (usulan → `revisi/pending.json`), `--revise-apply`, `--yes`; riwayat `revisi/chat.json` |
 | `preview.py` | preview MP4 tanpa Premiere (`docs/RANCANGAN-preview.md`): dari `autocut_state.json` rev1/revN; potongan per shot di `<output>/_preview_cache/` (kunci = file+stamp+frame+framing+ukuran), celah/MISSING hitam + teks, concat tanpa encode, lalu grafis/transisi overlay + VO/SFX `amix` + cap PREVIEW; framing = rumus `export_xml` (clip_scale, crop_offset lewat ekspresi overlay, zoom linear `scale eval=frame`); `--preview [N]` |
+| `captions.py`, `grafik/caption.html` | K1 subtitle per kata Shorts (`docs/RANCANGAN-kinetik.md`): kata Whisper → token (angka kata → digit, angka+satuan digabung, 5.000, `replace` ejaan) → tampil sampai kata berikutnya (jeda > 0,4 dtk → hilang), disembunyikan saat grafis tampil, kata di hook lebih besar; klip `captions/S01.mov` per rentang (render hanya frame yang berubah), track di atas grafis, `<seq>.srt`, `captions_plan.json`, ikut di state/revisi/preview |
 | `subject.py` | posisi subjek 0–1 untuk shot terpilih (vision, cache `subjects.json`) |
 | `tests/regresi.py` | tes regresi (lihat di bawah) |
 
@@ -79,7 +80,7 @@ kepadatan, tabrakan → `graphics_plan.json` (langkah 3) · **v0.9.8** render gr
 from_to, box, pop_text) + klip di V2 XML + cek angka grafis = angka VO (langkah 4) · **v0.9.9** bagian "Grafis"
 di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan grafis oleh AI (langkah 6) · **v0.9.11** `tests.json` + `data_ref` (langkah 7) · **v0.9.12** fase 2 bagian 1: `chapter` + `title_card`,
 `spec_card` (langkah 8a) · **v0.9.13** fase 2 lengkap: `compare_labels`, `bar_chart`, `highlight`,
-`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser. · **v0.9.21** chatbot revisi tahap R1 (CLI `--revise`). · **v0.9.22** panel chat Revisi di aplikasi (R2). · **v0.9.23** revisi grafis + jawaban lebih kaya (R3). · **v0.9.24** larangan klip permanen + belajar dari revisi (R4). · **v0.9.25** chat revisi memilih shot pengganti dengan melihat thumbnail. · **v0.9.26** preview MP4 tanpa Premiere (P1, CLI `--preview`). · **v0.9.27** pemutar preview di aplikasi & laporan (P2). · **v0.9.28** preview otomatis (P3, `preview.auto`).
+`source_card` (langkah 8b) · **v0.9.14** fase 3: `battery_hud` + `line_chart` · **v0.9.15** `shot_type` di katalog (langkah 9, opsi) · **v0.9.16** transisi video dari aset Envato (tahap 1) · **v0.9.17** SFX transisi (tahap 2) · **v0.9.18** SFX grafis + nada & energi VO (tahap 3). · **v0.9.19** subfolder SFX gabungan (`popclicktick` = pop + click + tick). · **v0.9.20** frekuensi transisi (`transitions.frequency`, `max_ratio`) + opsi grafis/transisi/SFX di aplikasi browser. · **v0.9.21** chatbot revisi tahap R1 (CLI `--revise`). · **v0.9.22** panel chat Revisi di aplikasi (R2). · **v0.9.23** revisi grafis + jawaban lebih kaya (R3). · **v0.9.24** larangan klip permanen + belajar dari revisi (R4). · **v0.9.25** chat revisi memilih shot pengganti dengan melihat thumbnail. · **v0.9.26** preview MP4 tanpa Premiere (P1, CLI `--preview`). · **v0.9.27** pemutar preview di aplikasi & laporan (P2). · **v0.9.28** preview otomatis (P3, `preview.auto`). · **v0.9.29** subtitle per kata Shorts (K1, `captions`).
 
 ## Keputusan yang sudah disepakati
 ### Mode Shorts (storyboard)
@@ -287,6 +288,13 @@ di laporan.html: tabel jadwal + pratinjau PNG (langkah 5) · **v0.9.10** usulan 
   `--revert`; gagal = peringatan saja. Log "Preview : …". Panel: setelah JOB selesai dengan versi BARU, pemutar
   langsung memuat versi terbaru (pertanyaan/usulan tanpa versi baru tidak membuka pemutar).
   **Seluruh tahap preview (P1–P3) selesai.**
+- **Motion graphic gaya Shorts referensi** (rancangan `docs/RANCANGAN-kinetik.md`: hasil analisis video contoh,
+  subtitle per kata + judul kata kunci kuning beranimasi + SFX pendek di frame muncul). Pertanyaan font/warna
+  belum dijawab user → default: font_text (Inter 900) putih + outline gelap, aksen graphics untuk angka di hook.
+  K1 selesai (v0.9.29): `captions: {enabled, style word|phrase, y 0.56, size 0.032, font, color, hook,
+  hide_during_graphics, replace, srt}` (default mati), hanya Mode Shorts; centang "Subtitle per kata" di aplikasi.
+  Revisi grafis TIDAK menghitung ulang subtitle (subtitle dari proses awal dipakai apa adanya).
+  **Belum dicek di Premiere: track subtitle.** Berikutnya: K2 judul kata kunci, K3 SFX, K4.
 - Teks layar otomatis: render video transparan (ProRes 4444/PNG alpha) di track atas + ekspor SRT; usulan field
   `text_style`: "pop" (oranye #FF8A3D, outline gelap, font Anton, membesar 0,2 dtk) | "counter" | "box".
   **Diperluas jadi fitur grafis: lihat `docs/autocut-spec/SPEC-grafis-autocut.md`** (field `graphic`, tipe grafis,

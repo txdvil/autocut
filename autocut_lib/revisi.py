@@ -57,7 +57,7 @@ def _slim(c):
 
 
 def save_state(cfg, mode, sb_path, shots, clipmap, extra, beats, graphics, transitions, sfx_rows, xml_path,
-               rev=1, root=None, locks=None, bans=None, base_name=None):
+               rev=1, root=None, locks=None, bans=None, base_name=None, captions=None):
     """Tulis autocut_state.json di folder output (proses biasa = rev1)."""
     c = copy.deepcopy(cfg)
     c.pop("api_keys", None)
@@ -71,7 +71,7 @@ def save_state(cfg, mode, sb_path, shots, clipmap, extra, beats, graphics, trans
              "base_name": base_name or cfg["project"].get("sequence_name") or "AutoCut",
              "cfg": c, "shots": shots, "clips": {k: _slim(v) for k, v in clipmap.items()}, "extra": extra,
              "beats": beats, "graphics": graphics, "transitions": transitions, "sfx_rows": sfx_rows,
-             "xml": xml_path, "locks": locks or [], "bans": bans or []}
+             "xml": xml_path, "locks": locks or [], "bans": bans or [], "captions": captions}
     path = os.path.join(cfg["project"]["output_dir"], STATE)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".tmp", "w", encoding="utf-8") as f:
@@ -1308,7 +1308,8 @@ def rebuild(cfg, st, rev, note_lines):
     zooms = {i: s["zoom"] for i, s in enumerate(st["shots"]) if s.get("zoom")}
     trans = st.get("transitions") or None
     xml = export(rc, st["shots"], st["clips"], tr, st["beats"], st["extra"], graphics=gfx or None,
-                 transitions=trans, zooms=zooms)
+                 transitions=trans, zooms=zooms,
+                 captions=[c for c in st.get("captions") or [] if c.get("file")] or None)
     rows = sfx_rows(trans, st.get("graphics"))
     write_json(os.path.join(out, "plan.json"), {"rev": rev, "shots": st["shots"], "clips": st["clips"]})
     if trans is not None or st.get("transitions") is not None:
@@ -1324,10 +1325,11 @@ def rebuild(cfg, st, rev, note_lines):
     write_report(rc, st["shots"], lines, total, xml, st["extra"] if shorts else None, st["beats"] if shorts else None,
                  graphics=st.get("graphics") if shorts and st.get("graphics") is not None else None,
                  transitions=trans if st.get("transitions") is not None else None,
-                 sfx=rows if (rows or st.get("sfx_rows") is not None) else None, note=note)
+                 sfx=rows if (rows or st.get("sfx_rows") is not None) else None, note=note,
+                 captions=st.get("captions"))
     save_state(rc, st["mode"], st.get("sb_path"), st["shots"], st["clips"], st["extra"], st["beats"],
                st.get("graphics"), st.get("transitions"), rows, xml, rev=rev, root=st["root"], locks=st["locks"],
-               bans=st["bans"], base_name=st["base_name"])
+               bans=st["bans"], base_name=st["base_name"], captions=st.get("captions"))
     return xml
 
 

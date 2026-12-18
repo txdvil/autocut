@@ -59,6 +59,18 @@ DEFAULTS = {
         "enabled": False,        # sound effect dari folder aset (lihat autocut_lib/sfx.py)
         "folder": "",            # mis. D:/Video 2026/1 Template Utama Full Review/Aset/sfx
     },
+    "captions": {                # K1 subtitle per kata (Mode Shorts), docs/RANCANGAN-kinetik.md
+        "enabled": False,
+        "style": "word",         # word = 1 kata per tampilan | phrase = maks 3 kata
+        "y": 0.56,               # posisi tengah teks (0 = atas, 1 = bawah)
+        "size": 0.032,           # tinggi huruf relatif tinggi frame
+        "font": "",              # kosong = graphics.font_text (Inter)
+        "color": "#FFFFFF",
+        "hook": True,            # kata di hook (rules.hook_sec) lebih besar, angka warna aksen
+        "hide_during_graphics": True,
+        "replace": {},           # ejaan, mis. {"airtel": "itel"}
+        "srt": True,             # tulis <sequence>.srt (Captions Premiere)
+    },
     "preview": {
         "height": 540,           # sisi pendek preview MP4 (--preview, autocut_lib/preview.py); Shorts = 540x960
         "gpu_decode": True,      # decode footage dengan CUDA, gagal -> CPU

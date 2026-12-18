@@ -51,6 +51,9 @@ Yang dijalankan (provider AI `mock`, footage sintetis buatan FFmpeg, transkrip j
       shot = klip & detik yang benar (dibanding frame sumber), run kedua 0 potongan dirender (cache), setelah revisi
       ganti 1 shot hanya 1 potongan dirender, XML tidak berubah; P2: pemutar di laporan.html (sekali, walau 2x);
       P3: tanpa preview.auto tidak ada preview.mp4, dengan preview.auto revisi langsung punya preview
+  7l. subtitle per kata K1 (captions.enabled, Shorts + grafis): token (angka kata -> digit, 5.000MAH, Rp, tahun,
+      ?), klip captions/S01.mov ProRes 4444 alpha dengan jumlah frame benar, track di atas grafis, tidak tampil
+      saat grafis tampil, SRT = timeline, laporan, ikut di XML revisi & preview; mode panjang tidak berubah
   8. usulan grafis AI (kode sekarang saja, mock): pola VO -> big_number 2,01 inci (S2) & box (S6), angka dari VO
      bukan dari AI, tipe di luar pola ditolak, storyboard.suggested.json + bagian usulan di laporan
 Keluar dengan kode 0 kalau semua sama.
@@ -749,6 +752,94 @@ def _frame(path, n, size, seek=None):
         else None
 
 
+def captions_check(fix):
+    """K1: subtitle per kata (Shorts)."""
+    sys.path.insert(0, ROOT)
+    from autocut_lib import captions as C
+    from autocut_lib.beats import merge_number_tokens
+    from autocut_lib.media import ffprobe
+    errs, info = [], ""
+    fake = [{"w": "lima", "s": .35, "e": .5}, {"w": "ribu", "s": .5, "e": .7}, {"w": "mAh,", "s": .75, "e": 1.0},
+            {"w": "Rp", "s": 1.45, "e": 1.5}, {"w": "2,5", "s": 1.5, "e": 1.7}, {"w": "juta.", "s": 1.7, "e": 1.9},
+            {"w": "2026", "s": 2, "e": 2.2}, {"w": "kenapa?", "s": 2.3, "e": 2.6}, {"w": "Airtel", "s": 2.7, "e": 3}]
+    got = [t["text"] for t in C.tokens(merge_number_tokens(fake), {"airtel": "itel"})]
+    if got != ["5.000MAH", "RP 2,5 JUTA", "2026", "KENAPA?", "ITEL"]:
+        errs.append(f"token: {got}")
+    tl = C.timeline([{"text": "A", "s": 0, "e": .3, "num": False}, {"text": "B", "s": .5, "e": .8, "num": False},
+                     {"text": "C", "s": 2, "e": 2.2, "num": False}], 3.0, 25, 1.0, [(30, 40)])
+    if [(u["text"], u["f0"], u["f1"], u["hook"]) for u in tl] != [("A", 0, 12, True), ("B", 12, 24, True),
+                                                                    ("C", 50, 59, False)]:
+        errs.append(f"timeline: {[(u['text'], u['f0'], u['f1'], u['hook']) for u in tl]}")
+    rd = os.path.join(WORK, "captions", "short")
+    out = run(ROOT, "short", rd, fix, graphics=True, extra={"captions": {"enabled": True}})
+    plan = json.load(open(os.path.join(out, "captions_plan.json"), encoding="utf-8"))
+    gplan = json.load(open(os.path.join(out, "graphics_plan.json"), encoding="utf-8"))
+    shown = [(g["start_frame"], g["end_frame"]) for g in gplan if g["status"] != "dibatalkan"]
+    srt = open(os.path.join(out, "Tes short.srt"), encoding="utf-8").read().strip().split("\n\n")
+    nwords = sum(len(x["words"]) for x in plan)
+    if len(srt) != nwords:
+        errs.append(f"SRT {len(srt)} cue, timeline {nwords}")
+    for x in plan:
+        f = os.path.join(out, "captions", x["row"] + ".mov")
+        if not os.path.exists(f):
+            errs.append(f"{x['row']}.mov tidak ada")
+            continue
+        r = subprocess.run([ffprobe(), "-v", "error", "-count_frames", "-show_entries",
+                            "stream=codec_name,pix_fmt,nb_read_frames", "-of", "json", f], capture_output=True, text=True)
+        stv = json.loads(r.stdout)["streams"][0]
+        if stv["codec_name"] != "prores" or "yuva" not in stv["pix_fmt"] or \
+                int(stv["nb_read_frames"]) != x["end_frame"] - x["start_frame"]:
+            errs.append(f"{x['row']}: {stv} vs {x['end_frame'] - x['start_frame']} frame")
+    st = json.load(open(os.path.join(out, "autocut_state.json"), encoding="utf-8"))
+    for c in st.get("captions") or []:
+        for u in c["words"]:
+            a, b = c["start_frame"] + u["f0"], c["start_frame"] + u["f1"]
+            if any(a < h1 and b > h0 for h0, h1 in shown):
+                errs.append(f"'{u['text']}' tampil bersama grafis ({a}-{b})")
+    xml = open(os.path.join(out, "Tes short.xml"), encoding="utf-8").read()
+    root = ET.fromstring(xml.split("\n", 2)[2])
+    tracks = root.findall("sequence/media/video/track")
+    names = [[ci.findtext("name") for ci in t.findall("clipitem")] for t in tracks]
+    ci = next((i for i, n in enumerate(names) if n and n[0].startswith("S01")), None)
+    gi = next((i for i, n in enumerate(names) if n and n[0].startswith("G01")), None)
+    if ci is None or gi is None or ci <= gi or len(names[ci]) != len(plan):
+        errs.append(f"track subtitle salah: {names}")
+    if "Subtitle per kata" not in open(os.path.join(out, "laporan.html"), encoding="utf-8").read():
+        errs.append("laporan tanpa bagian subtitle")
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "autocut.py"), "-c", os.path.join(rd, "config.yaml"),
+                        "--revise", "ganti shot #2 jadi close up layar", "--yes"], cwd=rd, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", env=env)
+    rx = [os.path.join(out, "revisi", "rev2", x) for x in os.listdir(os.path.join(out, "revisi", "rev2"))
+          if x.endswith(".xml")] if os.path.isdir(os.path.join(out, "revisi", "rev2")) else []
+    if not rx or "S01.mov" not in open(rx[0], encoding="utf-8").read():
+        errs.append("XML revisi tanpa subtitle: " + (r.stdout + r.stderr)[-600:])
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "autocut.py"), "-c", os.path.join(rd, "config.yaml"),
+                        "--preview"], cwd=rd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    pv = os.path.join(out, "revisi", "rev2", "preview.mp4")
+    if r.returncode != 0 or not os.path.exists(pv):
+        errs.append("preview gagal: " + (r.stdout + r.stderr)[-600:])
+    else:
+        x = next(x for x in st["captions"] if len(x["words"]) > 2)
+        u = x["words"][1]
+        t = (x["start_frame"] + (u["f0"] + u["f1"]) / 2) / 25.0
+        a = _frame(pv, 1, (540, 960), seek=t)
+        y0, y1 = int(960 * 0.50), int(960 * 0.62)
+        band = a[y0:y1, 40:500]
+        if not ((band > 240).all(axis=2).sum() > 150):
+            errs.append(f"preview: teks subtitle tidak terlihat di {t:.2f} dtk")
+    lo = run(ROOT, "long", os.path.join(WORK, "captions", "long"), fix, extra={"captions": {"enabled": True}})
+    if os.path.isdir(os.path.join(lo, "captions")) or "S01.mov" in open(os.path.join(lo, "Tes long.xml"),
+                                                                       encoding="utf-8").read():
+        errs.append("mode panjang ikut diberi subtitle")
+    info = f"{len(plan)} klip, {nwords} kata"
+    for e in errs:
+        print("  subtitle: " + e)
+    print(f"  subtitle per kata K1 (token, timeline, render, track, tanpa tabrakan grafis, SRT, revisi, preview): "
+          f"{'OK' if not errs else 'GAGAL'}  [{info}]")
+    return not errs
+
+
 def preview_check(fix):
     """P1: preview MP4 dari status (rev1 & revisi): frame = sequence, isi frame dari klip & detik yang benar,
     cache potongan, revisi hanya merender shot yang berubah, XML tidak berubah."""
@@ -1353,6 +1444,7 @@ def main():
             zoom_ok = revisi_check(fix) and zoom_ok
             zoom_ok = learn_check(fix) and zoom_ok
             zoom_ok = preview_check(fix) and zoom_ok
+            zoom_ok = captions_check(fix) and zoom_ok
             zoom_ok = sfx_check(fix) and zoom_ok
     finally:
         cleanup_ref(tmp)

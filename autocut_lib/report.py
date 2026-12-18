@@ -137,6 +137,26 @@ def _graphics_body(items, base):
             f"<table class=gt>{head}{''.join(rows)}</table>")
 
 
+def _captions_body(items, base):
+    """Bagian "Subtitle per kata": jumlah klip/kata + contoh frame tiap klip."""
+    e = html.escape
+    if not items:
+        return "<h2 class=gh>Subtitle per kata</h2><div class=t>Subtitle tidak dirender (lihat log).</div>"
+    n = sum(len(x.get("words") or []) for x in items)
+    cells = []
+    for x in items:
+        img = _src(x.get("png"), base)
+        ws = " ".join(u["text"] for u in x.get("words") or [])
+        pic = f'<img class=gp src="{img}">' if img else ""
+        cells.append(f"<td style='width:150px'>{pic}"
+                     f"<span class=t>{e(x['row'])} · {_tc(x['start'])} · {x['dur']:.1f} dtk"
+                     + (f" · ⚠ {e(x['render_error'])}" if x.get("render_error") else "")
+                     + f"</span><br><span class=d>{e(ws[:160])}</span></td>")
+    rows = "".join("<tr>" + "".join(cells[i:i + 4]) + "</tr>" for i in range(0, len(cells), 4))
+    return (f"<h2 class=gh>Subtitle per kata ({len(items)} klip, {n} tampilan)</h2>"
+            f"<table class=gt>{rows}</table>")
+
+
 def _transitions_body(items):
     """Bagian "Transisi": waktu, jenis, file, alasan pilihan."""
     e = html.escape
@@ -214,7 +234,7 @@ function unduhStoryboard() {
 
 
 def write_report(cfg, shots, usage_lines, total_cost, xml_path, extra=None, beats=None, graphics=None,
-                 suggestions=None, transitions=None, sfx=None, note=None):
+                 suggestions=None, transitions=None, sfx=None, note=None, captions=None):
     base = cfg["project"]["output_dir"]
     rows = []
     for i, s in enumerate(shots, 1):
@@ -263,6 +283,8 @@ img.gp{{width:150px;max-height:none;object-fit:contain;background:#55606a;border
             table = _sfx_body(sfx) + table
         if transitions is not None:
             table = _transitions_body(transitions) + table
+        if captions is not None:
+            table = _captions_body(captions, base) + table
         doc = doc.replace("<div class=meta>", top + "<div class=meta>Mode Shorts &middot; ", 1).replace("{BODY}", table)
     else:
         trs = (_transitions_body(transitions) if transitions is not None else "") + \

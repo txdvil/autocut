@@ -244,6 +244,14 @@ def build(cfg, root, rev=None):
                   f"format=yuva420p[g{j}]")
         fl.append(f"{v}[g{j}]overlay=eof_action=pass:enable='between(t,{a:.4f},{b:.4f})'[vg{j}]")
         v, ni = f"[vg{j}]", ni + 1
+    caps = [c for c in st.get("captions") or [] if c.get("file") and os.path.exists(c["file"])]
+    for j, g in enumerate(caps):
+        a, b = g["start_frame"] / fps, g["end_frame"] / fps
+        inputs += ["-i", g["file"]]
+        fl.append(f"[{ni}:v]trim=duration={b - a:.4f},setpts=PTS-STARTPTS+{a:.4f}/TB,scale={W}:{H},"
+                  f"format=yuva420p[c{j}]")
+        fl.append(f"{v}[c{j}]overlay=eof_action=pass:enable='between(t,{a:.4f},{b:.4f})'[vc{j}]")
+        v, ni = f"[vc{j}]", ni + 1
     trans = [x for x in st.get("transitions") or [] if os.path.exists(x.get("file", ""))]
     for j, x in enumerate(trans):
         a, b = float(x["start"]), float(x["end"])

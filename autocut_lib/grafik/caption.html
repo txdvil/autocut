@@ -1,0 +1,42 @@
+<!-- caption (K1): subtitle per kata. Kata berganti tanpa animasi tepat di frame awalnya.
+     data: {words: [{text, f0, f1, num, hook}], y, size, color, style}  (f0/f1 = frame relatif awal klip) -->
+<style>
+#zone{justify-content:center}
+.cap{font-family:var(--text);font-weight:900;letter-spacing:.01em;text-transform:uppercase;line-height:1.05;
+     white-space:nowrap;-webkit-text-stroke:.16em rgba(8,8,10,.9);paint-order:stroke fill;
+     text-shadow:0 .06em .18em rgba(0,0,0,.55)}
+.cap.ph{white-space:normal;max-width:100%}
+.cap.hk{-webkit-text-stroke:.14em var(--accent)}
+.cap .n{color:var(--accent);-webkit-text-stroke:.14em rgba(8,8,10,.9)}
+</style>
+<script>
+const BASE = Math.round((DATA.size || 0.032) * H / 0.74);       // tinggi huruf kapital ≈ 0,74 em
+const WORDS = DATA.words || [];
+let shown = -2;
+function place() {
+  const zh = Math.round(H * 0.16), yc = (DATA.y ?? 0.56) * H;
+  const top = Math.min(Math.max(yc - zh / 2, SAFE.y0), SAFE.y1 - zh);
+  Object.assign(zone.style, {left: SAFE.x0 + 'px', top: top + 'px', width: (SAFE.x1 - SAFE.x0) + 'px', height: zh + 'px'});
+  return {w: SAFE.x1 - SAFE.x0, h: zh};
+}
+function setup() {
+  const ch = new Set();
+  for (const u of WORDS) { ch.add(u.f0); ch.add(u.f1); }
+  return {anim: 0, preview: WORDS.length ? WORDS[0].f0 / FPS : 0, changes: [...ch].sort((a, b) => a - b)};
+}
+function render(t) {
+  const f = Math.round(t * FPS + 1e-6);
+  const i = WORDS.findIndex(u => f >= u.f0 && f < u.f1);
+  if (i === shown) return;
+  shown = i;
+  g.style.opacity = 1; g.style.transform = 'none';
+  if (i < 0) { g.innerHTML = ''; return; }
+  const u = WORDS[i];
+  const txt = esc(u.text).replace(/(\d[\d.,]*%?)/g, u.hook ? '<span class="n">$1</span>' : '$1');
+  g.innerHTML = `<div class="cap${DATA.style === 'phrase' ? ' ph' : ''}${u.hook ? ' hk' : ''}" style="color:${esc(DATA.color || '#fff')}">${txt}</div>`;
+  const el = g.firstChild, maxw = SAFE.x1 - SAFE.x0 - 40;
+  let s = BASE * (u.hook ? 1.8 : 1);
+  el.style.fontSize = s + 'px';
+  for (let k = 0; k < 30 && el.scrollWidth > maxw; k++) { s *= 0.93; el.style.fontSize = s + 'px'; }
+}
+</script>

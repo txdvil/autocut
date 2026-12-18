@@ -313,7 +313,21 @@ def sfx_tracks(B, audio, items):
     return len(lanes)
 
 
-def export(cfg, shots, clipmap, transcript, beats, extra=None, graphics=None, transitions=None, zooms=None):
+def caption_track(B, video, items, w, h):
+    """Subtitle per kata (ProRes 4444 + alpha, seukuran sequence) di track baru di atas grafis."""
+    tr = _sub(video, "track")
+    for x in sorted(items, key=lambda x: x["start_frame"]):
+        n = x["end_frame"] - x["start_frame"]
+        info = {"duration": n / B.fps, "width": w, "height": h, "has_video": True, "has_audio": False}
+        ci = B.clipitem(tr, x["file"], info, x["start_frame"], x["end_frame"], 0, name=x["clip"])
+        _sub(ci, "alphatype", "straight")
+    _sub(tr, "enabled", "TRUE")
+    _sub(tr, "locked", "FALSE")
+    return len(video.findall("track"))
+
+
+def export(cfg, shots, clipmap, transcript, beats, extra=None, graphics=None, transitions=None, zooms=None,
+           captions=None):
     """zooms: {index shot: arah} untuk memakai pilihan zoom tersimpan (revisi); None = dipilih pick_zoom."""
     seq = cfg["sequence"]
     w, h, fps = resolve_format(cfg, list(clipmap.values()))
@@ -385,6 +399,9 @@ def export(cfg, shots, clipmap, transcript, beats, extra=None, graphics=None, tr
         graphic_track(B, video, graphics, no, w, h)
         npers = sum(1 for g in graphics if g.get("persistent"))
         log(f"    Grafis: {len(graphics) - npers} klip di V{no}" + (f", {npers} menetap di track atasnya" if npers else ""))
+    if captions:
+        no = caption_track(B, video, captions, w, h)
+        log(f"    Subtitle: {len(captions)} klip di V{no}")
     if transitions:
         no = transition_track(B, video, transitions, w, h)
         log(f"    Transisi: {len(transitions)} klip di V{no}")

@@ -146,15 +146,25 @@ def main():
     if (cfg.get("sfx") or {}).get("enabled") and (trans or gfx_all):
         sfx_rows = _place_sfx(cfg, tr, trans, gfx_all)
 
+    caps = None
+    if sb and (cfg.get("captions") or {}).get("enabled"):
+        from autocut_lib.captions import build as build_captions
+        from autocut_lib.export_xml import resolve_format
+        log("\n[Subtitle] Subtitle per kata")
+        cw, ch, cfps = resolve_format(cfg, list(clipmap.values()))
+        caps = build_captions(cfg, tr, cw, ch, cfps, sb["hook_sec"], gfx_all, cfg["project"]["output_dir"],
+                              cfg["project"].get("sequence_name") or "AutoCut")
+
     log("\n[5/5] Menulis XML untuk Premiere")
-    xml_path = export(cfg, shots, clipmap, tr, beats, _extra if sb else None, graphics=gfx, transitions=trans)
+    xml_path = export(cfg, shots, clipmap, tr, beats, _extra if sb else None, graphics=gfx, transitions=trans,
+                      captions=caps)
     lines, total = providers.USAGE.report(cfg["prices"])
     rep = write_report(cfg, shots, lines, total, xml_path, _extra if sb else None, beats if sb else None,
-                       graphics=gfx_all, suggestions=sugg, transitions=trans, sfx=sfx_rows)
+                       graphics=gfx_all, suggestions=sugg, transitions=trans, sfx=sfx_rows, captions=caps)
     from autocut_lib.revisi import save_state
     save_state(cfg, mode="shorts" if sb else "long", sb_path=sb_path if sb else None, shots=shots,
                clipmap=clipmap, extra=_extra if sb else None, beats=beats, graphics=gfx_all, transitions=trans,
-               sfx_rows=sfx_rows, xml_path=xml_path)
+               sfx_rows=sfx_rows, xml_path=xml_path, captions=caps)
     from autocut_lib.preview import auto_after
     pv = auto_after(cfg, cfg["project"]["output_dir"], 1)
     _finish(cfg)
