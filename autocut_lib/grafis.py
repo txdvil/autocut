@@ -20,6 +20,7 @@ TYPES = {
     "pop_text": (1, ["text"]),
     "keyword": (1, ["text"]),
     "cta": (1, []),
+    "label": (1, ["items"]),
     "spec_card": (2, ["title", "lines"]),
     "compare_labels": (2, ["items"]),
     "bar_chart": (2, ["bars"]),
@@ -175,6 +176,15 @@ def validate(rid, g):
         bad = [k for k in ("x", "y", "r", "dim") if k in data and not _num01(data[k])]
         if bad:
             errs.append(f"{rid}: highlight {', '.join(bad)} harus 0-1 (ternormalisasi terhadap frame)")
+    if tp == "label" and not ref and data.get("items") not in (None, "", []):
+        it = data["items"]
+        if not isinstance(it, list) or not 1 <= len(it) <= 4 or any(
+                not (isinstance(x, str) and x.strip()) and not (isinstance(x, dict) and str(x.get("text") or "").strip()
+                                                               and all(_num01(x[k]) for k in ("x", "y") if k in x))
+                for x in it):
+            errs.append(f"{rid}: label.items harus 1-4 teks atau {{text, x 0-1, y 0-1}}")
+        else:
+            data["items"] = [{"text": x.strip()} if isinstance(x, str) else dict(x) for x in it]
     if tp == "compare_labels" and not ref and data.get("items") not in (None, "", []):
         it = data["items"]
         if not isinstance(it, list) or not 2 <= len(it) <= 4 or any(
@@ -223,6 +233,9 @@ def from_onscreen_text(text, style="classic"):
     if style == "keyword":
         clean = text.replace("*", "")
         m = re.match(r"(?i)\s*(follow|ikuti|subscribe|subs)\b\s*(@\S+)?", clean)
+        vs = [p.strip() for p in re.split(r"(?i)\s+(?:vs\.?|versus)\s+", clean) if p.strip()]
+        if 2 <= len(vs) <= 4:                             # "itel vs Redmi" = label nama di atas tiap objek (K4b)
+            return {"type": "label", "data": {"items": [{"text": v} for v in vs]}, "converted": True}
         if m:                                             # "Follow @akun" = tombol ajakan + kursor klik (K4a)
             data = {"text": "SUBSCRIBE" if m.group(1).lower().startswith("sub") else "FOLLOW"}
             if m.group(2):

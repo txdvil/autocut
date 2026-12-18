@@ -256,8 +256,9 @@ def _schedule_graphics(cfg, sb, tr, beats, anchors, clipmap, shots=None):
     kept = sum(1 for x in items if x["status"] != "dibatalkan")
     log(f"    {kept} dari {len(items)} grafis dijadwalkan")
     if kept and shots and cfg["graphics"].get("keyword_auto_place"):
-        from autocut_lib.kwplace import place
+        from autocut_lib.kwplace import place, place_labels
         place(cfg, items, shots, clipmap, w, h, cfg["project"]["output_dir"])
+        place_labels(cfg, items, shots, clipmap, w, h, cfg["project"]["output_dir"])
     done = []
     if kept:
         from autocut_lib.motion import MotionError, render_graphics

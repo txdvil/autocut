@@ -44,7 +44,7 @@ DEFAULTS = {
         "pop_text": ["pop", "click"], "big_number": ["pop", "impact"], "counter": ["tick", "pop"],
         "keyword": ["pop", "click"], "keyword:zoom_blur": ["pop", "swish", "click"],
         "keyword:slide_cross": ["swish", "whoosh", "pop"], "keyword:danger": ["impact", "boom", "pop"],
-        "keyword:scramble": ["glitch", "tick", "click"], "cta": ["click", "pop"], "keyword:stack": ["swish", "whoosh", "pop"],
+        "keyword:scramble": ["glitch", "tick", "click"], "cta": ["click", "pop"], "label": ["pop", "click"], "keyword:stack": ["swish", "whoosh", "pop"],
         "from_to": ["swipe", "whoosh", "pop"], "box": ["click", "pop"], "spec_card": ["click", "pop"],
         "compare_labels": ["click", "pop"], "bar_chart": ["riser", "click"], "highlight": ["draw", "ding", "click"],
         "chapter": ["impact", "whoosh"], "source_card": ["shutter", "click"], "line_chart": ["riser", "click"],
@@ -70,7 +70,7 @@ TONE_DB = {"antusias": 2.0, "kagum": 1.0, "netral": -2.0, "serius": 0.0, "kecewa
 # detik dari grafis muncul sampai momen kunci animasinya (dari template grafik/*.html)
 KEY = {"pop_text": 0.1, "big_number": 0.1, "counter": 0.0, "from_to": 0.3, "box": 0.1, "spec_card": 0.1,
        "compare_labels": 0.1, "bar_chart": 0.4, "highlight": 0.25, "chapter": 0.0, "source_card": 0.0,
-       "line_chart": 0.1, "cta": 0.7}
+       "line_chart": 0.1, "cta": 0.7, "label": 0.06}
 KEY_ANIM = {"pop": 0.0, "zoom_blur": 0.17, "slide_cross": 0.4, "scramble": 0.0, "stack": 0.06}
 
 
@@ -89,11 +89,14 @@ def key_offset(g):
 def repeats(g):
     """Bunyi tambahan (detik setelah bunyi pertama): stack = 1 bunyi per kartu berikutnya."""
     d = g.get("data") or {}
-    if g.get("type") != "keyword" or d.get("anim") != "stack":
+    if g.get("type") == "label":
+        n, step = len(d.get("items") or []), float(d.get("step", 0.12))
+    elif g.get("type") == "keyword" and d.get("anim") == "stack":
+        from .grafis import STACK_STEP
+        n = len(d.get("items") or [d.get("text"), d.get("sub")])
+        step = float(d.get("step", STACK_STEP))
+    else:
         return []
-    from .grafis import STACK_STEP
-    n = len(d.get("items") or [d.get("text"), d.get("sub")])
-    step = float(d.get("step", STACK_STEP))
     return [round(i * step, 3) for i in range(1, n) if i * step < (g.get("dur") or 9) - 0.1]
 
 

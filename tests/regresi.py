@@ -890,7 +890,8 @@ def keyword_check(fix):
         errs.append("kunci SFX cta")
     raws = [{"type": "keyword", "data": {"text": "AMAN?", "from": "3 JUTAAN", "anim": "scramble"}},
             {"type": "keyword", "data": st_g["data"]}, c,
-            {"type": "keyword", "data": {"text": "LEMOT", "color": "danger", "anim": "pop", "echo": True}}]
+            {"type": "keyword", "data": {"text": "LEMOT", "color": "danger", "anim": "pop", "echo": True}},
+            {"type": "label", "data": {"items": ["itel A300", "Redmi A5"]}}]
     for i, raw in enumerate(raws):
         gg, e = G.validate(f"K{i}", raw)
         its.append({"row": f"K{i}", "status": "ok", "start": 0, "dur": 1.2, "start_frame": 0, "end_frame": 30,
@@ -904,18 +905,39 @@ def keyword_check(fix):
             a2 = _frame(f, 1, (108, 192), seek=0.6)
             if a2 is None or (a2[:, :8, 0] > 25).sum() < 3:
                 errs.append("gema danger tidak terlihat di tepi frame")
+    lb = G.from_onscreen_text("itel A300 vs Redmi A5", "keyword")
+    if lb != {"type": "label", "data": {"items": [{"text": "itel A300"}, {"text": "Redmi A5"}]}, "converted": True}:
+        errs.append(f"konversi label: {lb}")
+    _, e = G.validate("S1", {"type": "label", "data": {"items": [{"text": "A", "x": 2}]}})
+    if len(e) != 1:
+        errs.append(f"validasi label: {e}")
+    if X.repeats({"type": "label", "dur": 2, "data": {"items": [{"text": "a"}, {"text": "b"}, {"text": "c"}]}}) != [0.12, 0.24]:
+        errs.append("SFX label per item")
     rd = os.path.join(WORK, "keyword", "short")
-    out = run(ROOT, "short", rd, fix, extra={
+    sbk = json.load(open(STORYBOARD, encoding="utf-8"))
+    sbk["storyboard"][4]["onscreen_text"] = "itel vs Redmi"          # S5 -> label di atas 2 objek
+    os.makedirs(os.path.join(WORK, "keyword"), exist_ok=True)
+    sbp = os.path.join(WORK, "keyword", "storyboard_label.json")      # di luar rd (run() mengosongkan rd)
+    json.dump(sbk, open(sbp, "w", encoding="utf-8"), ensure_ascii=False)
+    out = run(ROOT, "short", rd, fix, storyboard=sbp, extra={
         "graphics": {"enabled": True, "onscreen_style": "keyword", "keyword_auto_place": True},
         "captions": {"enabled": True}})
     gplan = json.load(open(os.path.join(out, "graphics_plan.json"), encoding="utf-8"))
     shown = [x for x in gplan if x["status"] != "dibatalkan"]
-    if not shown or any(x["type"] != "keyword" for x in gplan):
+    lab = [x for x in shown if x["type"] == "label"]
+    if len(lab) != 1 or [(i.get("x"), i.get("y")) for i in lab[0]["data"]["items"]] != [(0.33, 0.45), (0.67, 0.45)] \
+            or not os.path.exists(os.path.join(out, "label_layout.json")):
+        errs.append(f"label S5 (posisi vision mock): {lab}")
+    elif not (lab[0].get("sfx") or {}).get("repeat") and os.path.isdir(str((json.load(open(os.path.join(
+            out, "autocut_state.json"), encoding="utf-8")).get("config") or {}).get("sfx", {}).get("folder") or "-")):
+        errs.append("SFX label tanpa bunyi per item")
+    if not shown or any(x["type"] not in ("keyword", "label") for x in gplan):
         errs.append(f"tipe grafis: {[x['type'] for x in gplan]}")
     if not os.path.exists(os.path.join(out, "keyword_layout.json")) or \
-            any(x.get("position") not in ("top", "center", "bottom", "left", "right") for x in shown):
+            any(x.get("position") not in ("top", "center", "bottom", "left", "right") for x in shown
+                if x["type"] == "keyword"):
         errs.append(f"posisi: {[x.get('position') for x in shown]}")
-    if any(abs(x["data"].get("angle") or 0) > 45 and x["position"] not in ("left", "right") for x in shown):
+    if any(x["type"] == "keyword" and abs(x["data"].get("angle") or 0) > 45 and x["position"] not in ("left", "right") for x in shown):
         errs.append("teks tegak tidak di pita samping")
     for x in shown:
         f = os.path.join(out, x.get("file") or "-")
@@ -934,10 +956,10 @@ def keyword_check(fix):
             errs.append(f"subtitle bertumpuk dengan judul {x['row']} ({x['position']})")
     if "G01_keyword.mov" not in open(os.path.join(out, "Tes short.xml"), encoding="utf-8").read():
         errs.append("XML tanpa klip keyword")
-    info = ", ".join(f"{x['row']} {x['data']['anim']}/{x['position']}" for x in shown)
+    info = ", ".join(f"{x['row']} {x['data'].get('anim', x['type'])}/{x['position']}" for x in shown)
     for e in errs:
         print("  keyword: " + e)
-    print(f"  judul kata kunci K2-K4a (konversi, validasi, posisi AI, scramble/stack/cta/gema, subtitle, SFX): "
+    print(f"  judul kata kunci K2-K4b (konversi, validasi, posisi AI, scramble/stack/cta/gema/label, subtitle, SFX): "
           f"{'OK' if not errs else 'GAGAL'}  [{info}]")
     return not errs
 

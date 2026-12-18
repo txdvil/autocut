@@ -211,6 +211,10 @@ class Mock(Provider):
             meta = prompt.split("META:", 1)[1].split("\n", 1)[0]
             x = 0.2 + (int(hashlib.md5(meta.encode()).hexdigest(), 16) % 61) / 100
             return json.dumps({"x": round(x, 2)})
+        if "TASK:LABEL_PLACE" in prompt:
+            n = int(json.loads(prompt.split("META:", 1)[1].split("\n", 1)[0]).get("n", 2))
+            return json.dumps({"items": [{"text": "", "x": round((i + 1) / (n + 1), 2), "y": 0.45, "found": True}
+                                         for i in range(n)]})
         if "TASK:KEYWORD_PLACE" in prompt:
             meta = prompt.split("META:", 1)[1].split("\n", 1)[0]
             k = int(hashlib.md5(meta.encode()).hexdigest(), 16)

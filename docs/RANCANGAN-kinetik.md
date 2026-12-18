@@ -1,6 +1,6 @@
 # Rancangan: subtitle kinetik + judul kata kunci beranimasi + SFX (Shorts)
 
-Status: **K1 selesai (v0.9.29), K2 + SFX K3 dasar selesai (v0.9.30), scramble/stack (v0.9.31), K4a (v0.9.32)**; K4b label objek & K4c kartu foto/bingkai belum. Referensi: Short gaya review HP (55 dtk, 720x1280, 30 fps), dianalisis
+Status: **K1 selesai (v0.9.29), K2 + SFX K3 dasar selesai (v0.9.30), scramble/stack (v0.9.31), K4a (v0.9.32), K4b (v0.9.33)**; K4c kartu foto/bingkai belum. Referensi: Short gaya review HP (55 dtk, 720x1280, 30 fps), dianalisis
 frame per frame + audio (tidak disimpan di repo). Tujuannya meniru *jenis* gayanya, bukan desain channel itu.
 
 ## 1. Hasil analisis video contoh
@@ -105,6 +105,16 @@ Subtitle per kata: tanpa bunyi. Level sama `level_db_graphics` (−15 dB) + nada
   (gaya keyword) → cta di posisi bawah. SFX `cta` → click/pop tepat di klik.
 - Gema judul merah: `graphics.danger_echo` (default mati) atau `data.echo` → teks judul 1,8× ukuran, buram 5 px,
   opasitas 24%, melebar 1→1,12 sepanjang durasi (semua frame dirender).
+
+### K4b (v0.9.33)
+- Tipe `label` (`grafik/label.html`): `data.items` 1–4 teks atau `{text, x, y, color}` (x = tengah objek, y = tepi
+  atas objek, 0–1 frame). Teks tebal (font keyword), label pertama kuning lalu putih, garis penunjuk + titik di
+  objek, muncul bergantian tiap `data.step` (0,12 dtk); ukuran dikecilkan sampai tidak bertumpuk dengan tetangga.
+  Tanpa x/y → berjajar rata di 0,35 tinggi.
+- onscreen_text "A vs B" (gaya keyword, 2–4 nama) → `label`.
+- Dengan `keyword_auto_place`: `kwplace.place_labels` = 1 panggilan vision per label (frame tengah, di-crop seperti di
+  sequence) → x/y tiap nama; tidak ketemu → posisi rata + catatan. Cache `<output>/label_layout.json`.
+- SFX `label` → pop/click, satu bunyi per nama (`sfx.repeats`). Subtitle disembunyikan saat label tampil.
 
 ### K4 (nanti, opsional)
 Label di atas objek (2 HP berdampingan, posisi dari vision), tumpukan kartu foto sampel kamera, bingkai jendela,

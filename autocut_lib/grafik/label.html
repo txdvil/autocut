@@ -1,0 +1,64 @@
+<!-- label (K4b): nama di atas objek di B-roll (mis. 2 HP berdampingan), garis penunjuk ke objek, muncul bergantian.
+     data: {items: [{text, x, y}]}  x = tengah objek, y = tepi ATAS objek (0-1 terhadap frame);
+     tanpa x/y -> berjajar rata di 0,35 tinggi. step = jeda antar label (0,12 dtk). Warna: label pertama aksen
+     keyword (kuning), berikutnya putih; data.color per item boleh "accent" | "white" | "#hex". -->
+<style>
+.lb{position:absolute;display:flex;flex-direction:column;align-items:center;transform-origin:50% 100%}
+.lb .tx{font-weight:900;text-transform:uppercase;white-space:nowrap;line-height:1;
+        -webkit-text-stroke:.1em rgba(10,10,12,.95);paint-order:stroke fill;text-shadow:0 .05em .15em rgba(0,0,0,.6)}
+.lb .ln{width:6px;background:currentColor;border-radius:3px;box-shadow:0 0 0 3px rgba(10,10,12,.85);margin-top:10px}
+.lb .dt{width:22px;height:22px;border-radius:50%;background:currentColor;box-shadow:0 0 0 4px rgba(10,10,12,.85)}
+</style>
+<script>
+const BASE = 64;
+const STEP = +DATA.step || 0.12;
+let els = [];
+function place() { zone.style.display = 'none'; return {w: 1e9, h: 1e9}; }
+function setup() {
+  const items = (DATA.items || []).map(x => typeof x === 'object' ? x : {text: String(x)});
+  const n = items.length;
+  const fam = `'${CFG.STYLE.keyword || 'Archivo Black'}','Archivo Black','Arial Black',var(--display)`;
+  const col = c => c === 'white' ? '#FFFFFF' : c === 'accent' ? (CFG.STYLE.keyword_color || '#FFE81A')
+                 : (String(c || '').startsWith('#') ? c : null);
+  let size = VERTICAL ? 96 : 84;
+  // jatah lebar tiap label = jarak ke tetangga terdekat (setelah posisi x diketahui)
+  const xs = items.map((it, i) => it.x != null ? clamp(+it.x) * W : (i + 1) / (n + 1) * W).sort((a, b) => a - b);
+  let gap = SAFE.x1 - SAFE.x0;
+  for (let i = 1; i < n; i++) gap = Math.min(gap, xs[i] - xs[i - 1]);
+  items.forEach((it, i) => {
+    const el = document.createElement('div');
+    el.className = 'lb';
+    const color = col(it.color) || (i === 0 ? (CFG.STYLE.keyword_color || '#FFE81A') : '#FFFFFF');
+    el.style.color = color;
+    el.innerHTML = `<div class="tx" style="font-family:${fam}">${esc(it.text)}</div><div class="ln"></div><div class="dt"></div>`;
+    document.body.appendChild(el);
+    els.push({el, it, i});
+  });
+  // satu ukuran untuk semua label: kecilkan sampai tiap label muat di jatahnya (tidak bertumpuk)
+  const setSize = s => els.forEach(o => o.el.querySelector('.tx').style.fontSize = s + 'px');
+  setSize(size);
+  while (size > 28 && els.some(o => o.el.querySelector('.tx').offsetWidth > gap - 24)) { size *= 0.93; setSize(size); }
+  els.forEach(({el, it, i}) => {
+    const x = it.x != null ? clamp(+it.x) : (i + 1) / (n + 1);
+    const y = it.y != null ? clamp(+it.y) : 0.35;
+    const tipY = clamp(y * H, SAFE.y0 + size * 2.2, SAFE.y1);        // titik penunjuk di tepi atas objek
+    const lineH = Math.max(40, Math.min(160, tipY - SAFE.y0 - size * 1.3 - 32));
+    el.querySelector('.ln').style.height = lineH + 'px';
+    const w = el.offsetWidth, h = el.offsetHeight;
+    el.style.left = clamp(x * W - w / 2, SAFE.x0, SAFE.x1 - w) + 'px';
+    el.style.top = (tipY - h + 11) + 'px';
+    // garis tetap menunjuk objek walau teks digeser ke dalam area aman
+    const shift = x * W - (parseFloat(el.style.left) + w / 2);
+    el.querySelector('.ln').style.transform = `translateX(${shift}px)`;
+    el.querySelector('.dt').style.transform = `translateX(${shift}px)`;
+  });
+  return {anim: (n - 1) * STEP + 0.2, preview: (n - 1) * STEP + 0.2};
+}
+function render(t) {
+  els.forEach(({el, i}) => {
+    const p = easeOut(prog(t, i * STEP, 0.15));
+    el.style.opacity = t < i * STEP ? 0 : 1;
+    el.style.transform = `translateY(${(1 - p) * 30}px) scale(${lerp(0.7, 1, p)})`;
+  });
+}
+</script>

@@ -100,3 +100,75 @@ def place(cfg, items, shots, clipmap, W, H, out_dir):
     if n:
         log(f"    Posisi judul keyword: {n} disesuaikan dengan B-roll ({asked} frame dianalisis AI)")
     return n
+
+
+LABEL_PROMPT = """TASK:LABEL_PLACE
+META:{meta}
+Frame ini potongan B-roll video {orient} persis seperti tampil di layar. Di atas objek-objek ini akan ditaruh label
+nama: {names}.
+Untuk TIAP nama, temukan objeknya (HP / produk / bagian yang dimaksud) di frame. Beri titik TENGAH horizontal objek
+(x) dan TEPI ATAS objek (y), angka 0-1 terhadap frame (0 = kiri/atas). Kalau ada beberapa HP mirip tanpa tanda,
+urutkan sesuai urutan nama dari kiri ke kanan. Objek tidak terlihat -> "found": false.
+Jawab JSON: {{"items": [{{"text": "nama", "x": 0.3, "y": 0.4, "found": true}}]}}"""
+
+
+def place_labels(cfg, items, shots, clipmap, W, H, out_dir):
+    """Isi x/y tiap label dari AI vision (frame tengah tampilnya). Item yang x/y-nya ditulis tidak diubah."""
+    todo = [x for x in items if x["type"] == "label" and x["status"] != "dibatalkan"
+            and any("x" not in it or "y" not in it for it in (x.get("data") or {}).get("items") or [])]
+    if not todo:
+        return 0
+    cpath = os.path.join(out_dir, "label_layout.json")
+    cache = read_json(cpath, {}) or {}
+    prov, asked, n = None, 0, 0
+    tmp = tempfile.mkdtemp(prefix="autocut_lb_")
+    for x in todo:
+        mid = x["start"] + (x.get("dur") or 2.0) / 2
+        s = shot_at(shots, mid)
+        if not s:
+            continue
+        c = clipmap[s["clip"]]
+        ts = s["src_in"] + (mid - s["rec_in"])
+        names = [it["text"] for it in x["data"]["items"]]
+        key = f"{c['path']}@{ts:.1f}|{' / '.join(names)}"
+        if key not in cache:
+            jpg = os.path.join(tmp, f"lb{asked}.jpg")
+            if not _frame(c["path"], ts, jpg, c.get("width"), c.get("height"), W, H, s.get("subject_x") or 0.5):
+                continue
+            prov = prov or providers.make(cfg["ai"]["caption"], cfg["api_keys"])
+            try:
+                meta = json.dumps({"clip": os.path.basename(c["path"]), "t": round(ts, 1), "n": len(names)})
+                ans = extract_json(prov.chat("Jawab hanya JSON.", LABEL_PROMPT.format(
+                    meta=meta, names=", ".join(f'"{v}"' for v in names),
+                    orient="vertikal 9:16" if H > W else "horizontal 16:9"), [jpg], max_tokens=300)) or {}
+                asked += 1
+            except Exception as e:
+                warn(f"posisi label {x['row']} gagal dianalisis: {e}")
+                continue
+            got = []
+            for i, it in enumerate((ans.get("items") or [])[:len(names)]):
+                try:
+                    got.append(None if it.get("found") is False else
+                               {"x": round(max(0.0, min(1.0, float(it["x"]))), 3),
+                                "y": round(max(0.0, min(1.0, float(it["y"]))), 3)})
+                except (TypeError, ValueError, KeyError, AttributeError):
+                    got.append(None)
+            cache[key] = got
+        got = cache[key]
+        miss = []
+        for i, it in enumerate(x["data"]["items"]):
+            if "x" in it and "y" in it:
+                continue
+            pos = got[i] if i < len(got) else None
+            if pos:
+                it.setdefault("x", pos["x"])
+                it.setdefault("y", pos["y"])
+            else:
+                miss.append(it["text"])
+        x["note"] = (x.get("note") + "; " if x.get("note") else "") + "posisi label dari B-roll" + \
+            (f" (tidak terlihat: {', '.join(miss)} -> posisi rata)" if miss else "")
+        n += 1
+    write_json(cpath, cache)
+    if n:
+        log(f"    Posisi label: {n} grafis ditaruh di atas objeknya ({asked} frame dianalisis AI)")
+    return n
