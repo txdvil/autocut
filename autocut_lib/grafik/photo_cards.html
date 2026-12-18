@@ -1,0 +1,57 @@
+<!-- photo_cards (K4c): foto (mis. sampel kamera) sebagai kartu berbingkai putih yang masuk dari kanan satu per satu
+     dan bertumpuk miring. data: {images | folder (dicari di folder storyboard/VO), step?, caption?}
+     Jeda kartu = data.step atau maks 0,6 dtk (kartu terakhir muncul 0,6 dtk sebelum akhir) — sama dengan
+     grafis.card_step supaya SFX per kartu pas. -->
+<style>
+.pc{position:absolute;left:50%;top:50%;background:#fff;padding:14px 14px 18px;border-radius:10px;
+    box-shadow:0 22px 60px rgba(0,0,0,.55);line-height:0}
+.pc img{display:block;border-radius:4px}
+#cap{position:absolute;left:50%;transform:translateX(-50%);font-family:var(--text);font-weight:900;font-size:46px;
+     color:#16171b;background:var(--accent);border-radius:10px;padding:10px 18px;line-height:1;white-space:nowrap;
+     text-transform:uppercase}
+</style>
+<script>
+const BASE = 26;
+const PATHS = DATA.image_paths || DATA.images || [];
+const IMGS = PATHS.map(p => { const im = new Image(); im.src = fileUrl(p); return im; });
+window.__ready_p = Promise.all(IMGS.map(im => im.complete && im.naturalWidth ? 1 :
+  new Promise((ok, bad) => { im.onload = ok; im.onerror = () => bad('gambar tidak bisa dibuka: ' + im.src); })));
+const N = IMGS.length;
+const STEP = DATA.step ? +DATA.step : Math.round(Math.min(0.6, Math.max(0.2, (DUR - 0.6) / Math.max(1, N - 1))) * 1000) / 1000;
+const ROT = [-6, 4, -3, 5, -2, 3];
+let cards = [];
+function place() { zone.style.display = 'none'; return {w: 1e9, h: 1e9}; }
+function setup() {
+  const sw = SAFE.x1 - SAFE.x0, sh = SAFE.y1 - SAFE.y0;
+  const maxW = sw * (VERTICAL ? 0.78 : 0.5), maxH = sh * (VERTICAL ? 0.5 : 0.72);
+  const cy = SAFE.y0 + sh * (VERTICAL ? 0.45 : 0.5), cx = (SAFE.x0 + SAFE.x1) / 2;
+  IMGS.forEach((im, i) => {
+    const k = Math.min(maxW / im.naturalWidth, maxH / im.naturalHeight);
+    const el = document.createElement('div');
+    el.className = 'pc';
+    const img = im.cloneNode();
+    img.style.width = im.naturalWidth * k + 'px'; img.style.height = im.naturalHeight * k + 'px';
+    el.appendChild(img);
+    el.style.left = cx + 'px'; el.style.top = cy + 'px';
+    document.body.appendChild(el);
+    cards.push({el, i, dx: (i % 2 ? 1 : -1) * 18 * Math.min(i, 3), dy: -16 * Math.min(i, 3)});
+  });
+  if (DATA.caption) {
+    const c = document.createElement('div');
+    c.id = 'cap'; c.textContent = DATA.caption;
+    c.style.top = (cy + maxH / 2 + 50) + 'px';
+    document.body.appendChild(c);
+  }
+  return {anim: (N - 1) * STEP + 0.25, preview: (N - 1) * STEP + 0.25};
+}
+function render(t) {
+  cards.forEach(({el, i, dx, dy}) => {
+    const p = easeOut(prog(t, i * STEP, 0.2));
+    el.style.opacity = t < i * STEP ? 0 : 1;
+    const fx = lerp(W * 0.8, 0, p), rot = ROT[i % ROT.length] + (1 - p) * 14;
+    el.style.transform = `translate(-50%,-50%) translate(${fx + dx}px,${dy}px) rotate(${rot}deg)`;
+  });
+  const c = document.getElementById('cap');
+  if (c) c.style.opacity = easeOut(prog(t, 0.1, 0.2));
+}
+</script>

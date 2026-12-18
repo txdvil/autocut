@@ -1,0 +1,44 @@
+<!-- window (K4c): gambar (screenshot aplikasi/benchmark/foto) di dalam bingkai jendela gelap dengan bilah judul,
+     muncul membal 0,85 -> 1 (0,25 dtk), isi zoom pelan 1 -> 1,05 sepanjang durasi.
+     data: {image (dicari di folder storyboard/VO), title?} -->
+<style>
+#win{border-radius:22px;overflow:hidden;background:#18191d;box-shadow:0 24px 70px rgba(0,0,0,.6);
+     border:3px solid rgba(255,255,255,.14);transform-origin:50% 50%}
+#bar{display:flex;align-items:center;gap:12px;height:64px;padding:0 22px;background:#232429}
+#bar i{width:18px;height:18px;border-radius:50%;display:block}
+#ttl{flex:1;text-align:center;font-family:var(--text);font-weight:800;font-size:30px;color:#e9e9ee;
+     letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:66px}
+#view{overflow:hidden;line-height:0}
+#view img{display:block;transform-origin:50% 50%}
+</style>
+<script>
+const BASE = 26;
+const IMG = new Image();
+window.__ready_p = new Promise((ok, bad) => { IMG.onload = ok; IMG.onerror = () => bad('gambar tidak bisa dibuka'); });
+IMG.src = fileUrl(DATA.image_path || DATA.image);
+let win, pic;
+function place() {
+  Object.assign(zone.style, {left: SAFE.x0 + 'px', top: SAFE.y0 + 'px', width: (SAFE.x1 - SAFE.x0) + 'px',
+    height: (SAFE.y1 - SAFE.y0) + 'px'});
+  return {w: 1e9, h: 1e9};
+}
+function setup() {
+  const zw = (SAFE.x1 - SAFE.x0) * 0.92, zh = (SAFE.y1 - SAFE.y0) * 0.86 - 64;
+  const k = Math.min(zw / IMG.naturalWidth, zh / IMG.naturalHeight);
+  g.style.fontSize = BASE + 'px';
+  g.innerHTML = `<div id="win"><div id="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i>` +
+    `<i style="background:#28c840"></i><div id="ttl">${esc(DATA.title || '')}</div></div><div id="view"></div></div>`;
+  pic = IMG.cloneNode();
+  pic.style.width = IMG.naturalWidth * k + 'px'; pic.style.height = IMG.naturalHeight * k + 'px';
+  document.getElementById('view').appendChild(pic);
+  win = document.getElementById('win');
+  return {anim: DUR, preview: 0.3};                       // zoom pelan = semua frame berubah
+}
+function render(t) {
+  const p = prog(t, 0, 0.25);
+  const back = 1 + 2.2 * Math.pow(p - 1, 3) + 1.2 * Math.pow(p - 1, 2);   // ease-out-back (membal sedikit)
+  g.style.opacity = clamp(t * FPS / 2 + 0.5);
+  win.style.transform = `scale(${lerp(0.85, 1, back)})`;
+  pic.style.transform = `scale(${lerp(1, 1.05, prog(t, 0, DUR))})`;
+}
+</script>

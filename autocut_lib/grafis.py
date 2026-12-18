@@ -21,6 +21,8 @@ TYPES = {
     "keyword": (1, ["text"]),
     "cta": (1, []),
     "label": (1, ["items"]),
+    "photo_cards": (1, []),
+    "window": (1, ["image"]),
     "spec_card": (2, ["title", "lines"]),
     "compare_labels": (2, ["items"]),
     "bar_chart": (2, ["bars"]),
@@ -176,6 +178,11 @@ def validate(rid, g):
         bad = [k for k in ("x", "y", "r", "dim") if k in data and not _num01(data[k])]
         if bad:
             errs.append(f"{rid}: highlight {', '.join(bad)} harus 0-1 (ternormalisasi terhadap frame)")
+    if tp == "photo_cards" and not ref:
+        if not data.get("images") and not data.get("folder"):
+            errs.append(f"{rid}: photo_cards butuh images (2-6 file) atau folder")
+        elif data.get("images") is not None and (not isinstance(data["images"], list) or not 2 <= len(data["images"]) <= 6):
+            errs.append(f"{rid}: photo_cards.images harus daftar 2-6 file gambar")
     if tp == "label" and not ref and data.get("items") not in (None, "", []):
         it = data["items"]
         if not isinstance(it, list) or not 1 <= len(it) <= 4 or any(
@@ -370,6 +377,40 @@ def ref_to_data(tp, val, data):
     return {"value": val, **data}
 
 
+IMG_EXT = (".jpg", ".jpeg", ".png", ".webp")
+
+
+def find_file(name, dirs):
+    """Path absolut file (absolut, atau dicari di folder storyboard/VO); None kalau tidak ada."""
+    p = name if os.path.isabs(name) else next(
+        (os.path.join(d, name) for d in dirs if os.path.exists(os.path.join(d, name))), None)
+    return os.path.abspath(p) if p and os.path.exists(p) else None
+
+
+def photo_paths(data, dirs):
+    """photo_cards: data.images (daftar file) atau data.folder (gambar di dalamnya, urut nama, maks 6)."""
+    if data.get("folder"):
+        d = find_file(str(data["folder"]), dirs)
+        if not d or not os.path.isdir(d):
+            return [], str(data["folder"])
+        return [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.lower().endswith(IMG_EXT)][:6], None
+    out = []
+    for img in data.get("images") or []:
+        p = find_file(str(img), dirs)
+        if not p:
+            return [], str(img)
+        out.append(p)
+    return out, None
+
+
+def card_step(data, dur):
+    """Jeda antar kartu photo_cards: data.step, atau maks 0,6 dtk asal kartu terakhir muncul 0,6 dtk sebelum akhir."""
+    n = len(data.get("image_paths") or data.get("images") or []) or 2
+    if data.get("step"):
+        return float(data["step"])
+    return round(min(0.6, max(0.2, ((dur or 2.0) - 0.6) / max(1, n - 1))), 3)
+
+
 def apply_to_storyboard(cfg, sb, warn=print):
     """Isi row['graphic'] di sb (hanya kalau graphics.enabled). Error skema -> daftar pesan (dihentikan pemanggil)."""
     src = sb.get("graphic_src") or {}
@@ -394,14 +435,21 @@ def apply_to_storyboard(cfg, sb, warn=print):
                 raw = {**{k: v for k, v in raw.items() if k != "data_ref"},
                        "data": ref_to_data(tp, val, raw.get("data"))}
             g, e = validate(r["id"], raw)
-            if g and g["type"] == "source_card" and g["data"].get("image"):
+            if g and g["type"] in ("source_card", "window") and g["data"].get("image"):
                 img = str(g["data"]["image"])
-                path = img if os.path.isabs(img) else next(
-                    (os.path.join(d, img) for d in dirs if os.path.exists(os.path.join(d, img))), None)
-                if not path or not os.path.exists(path):
-                    e = e + [f"{r['id']}: source_card.image {img} tidak ditemukan di {' atau '.join(dirs) or '-'}"]
+                path = find_file(img, dirs)
+                if not path:
+                    e = e + [f"{r['id']}: {g['type']}.image {img} tidak ditemukan di {' atau '.join(dirs) or '-'}"]
                 else:
-                    g["data"]["image_path"] = os.path.abspath(path)
+                    g["data"]["image_path"] = path
+            if g and g["type"] == "photo_cards":
+                paths, miss = photo_paths(g["data"], dirs)
+                if miss:
+                    e = e + [f"{r['id']}: photo_cards: {miss} tidak ditemukan di {' atau '.join(dirs) or '-'}"]
+                elif not 2 <= len(paths) <= 6:
+                    e = e + [f"{r['id']}: photo_cards butuh 2-6 gambar (ada {len(paths)})"]
+                else:
+                    g["data"]["image_paths"] = paths
             if ref and g:
                 g["data_ref"], g["data_file"] = ref, path
             errs += e

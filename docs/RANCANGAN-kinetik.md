@@ -1,6 +1,6 @@
 # Rancangan: subtitle kinetik + judul kata kunci beranimasi + SFX (Shorts)
 
-Status: **K1 selesai (v0.9.29), K2 + SFX K3 dasar selesai (v0.9.30), scramble/stack (v0.9.31), K4a (v0.9.32), K4b (v0.9.33)**; K4c kartu foto/bingkai belum. Referensi: Short gaya review HP (55 dtk, 720x1280, 30 fps), dianalisis
+Status: **K1 selesai (v0.9.29), K2 + SFX K3 dasar selesai (v0.9.30), scramble/stack (v0.9.31), K4a (v0.9.32), K4b (v0.9.33), K4c (v0.9.34)** — seluruh rancangan K1–K4 selesai. Referensi: Short gaya review HP (55 dtk, 720x1280, 30 fps), dianalisis
 frame per frame + audio (tidak disimpan di repo). Tujuannya meniru *jenis* gayanya, bukan desain channel itu.
 
 ## 1. Hasil analisis video contoh
@@ -115,6 +115,15 @@ Subtitle per kata: tanpa bunyi. Level sama `level_db_graphics` (−15 dB) + nada
 - Dengan `keyword_auto_place`: `kwplace.place_labels` = 1 panggilan vision per label (frame tengah, di-crop seperti di
   sequence) → x/y tiap nama; tidak ketemu → posisi rata + catatan. Cache `<output>/label_layout.json`.
 - SFX `label` → pop/click, satu bunyi per nama (`sfx.repeats`). Subtitle disembunyikan saat label tampil.
+
+### K4c (v0.9.34)
+- `photo_cards`: `data.images` (2–6 file) atau `data.folder` (gambar di dalamnya, urut nama, maks 6), dicari di
+  folder storyboard lalu VO (`grafis.find_file`/`photo_paths`) → `image_paths`; kartu berbingkai putih masuk dari
+  kanan 0,2 dtk, bertumpuk miring; jeda `data.step` atau `grafis.card_step` (maks 0,6 dtk, kartu terakhir 0,6 dtk
+  sebelum akhir); `data.caption` = pil aksen di bawah. SFX swish/whoosh/pop satu per kartu.
+- `window`: `data.image` (+ `title`) di bingkai jendela gelap dengan bilah judul, membal 0,85→1 dalam 0,25 dtk, isi
+  zoom pelan 1→1,05. SFX pop/whoosh/click.
+- Keduanya hanya lewat `graphic` eksplisit di storyboard (butuh file); durasi Shorts tetap dibatasi 1,5–3 dtk.
 
 ### K4 (nanti, opsional)
 Label di atas objek (2 HP berdampingan, posisi dari vision), tumpukan kartu foto sampel kamera, bingkai jendela,

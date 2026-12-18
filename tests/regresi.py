@@ -888,7 +888,23 @@ def keyword_check(fix):
         errs.append(f"konversi cta: {c}")
     if X.key_offset({"type": "cta", "data": {}}) != 0.7:
         errs.append("kunci SFX cta")
+    pd = os.path.join(WORK, "keyword", "foto")
+    os.makedirs(os.path.join(pd, "sampel"), exist_ok=True)
+    for i in range(3):
+        subprocess.run([ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=800x600", "-vf", f"hue=h={i * 90}",
+                        "-frames:v", "1", os.path.join(pd, "sampel", f"s{i}.jpg")], check=True)
+    _, e = G.validate("S1", {"type": "photo_cards", "data": {"images": ["a.jpg"]}})
+    if len(e) != 1:
+        errs.append(f"validasi photo_cards: {e}")
+    pc, miss = G.photo_paths({"folder": "sampel"}, [pd])
+    if len(pc) != 3 or miss or G.photo_paths({"images": ["sampel/s0.jpg", "zzz.jpg"]}, [pd])[1] != "zzz.jpg":
+        errs.append(f"photo_paths: {pc} {miss}")
+    if G.card_step({"image_paths": pc}, 1.2) != 0.3 or \
+            X.repeats({"type": "photo_cards", "dur": 1.2, "data": {"image_paths": pc}}) != [0.3, 0.6]:
+        errs.append("jeda/SFX photo_cards")
     raws = [{"type": "keyword", "data": {"text": "AMAN?", "from": "3 JUTAAN", "anim": "scramble"}},
+            {"type": "photo_cards", "data": {"images": ["x"], "image_paths": pc, "caption": "Kamera"}},
+            {"type": "window", "data": {"image": "x", "image_path": pc[0], "title": "AnTuTu"}},
             {"type": "keyword", "data": st_g["data"]}, c,
             {"type": "keyword", "data": {"text": "LEMOT", "color": "danger", "anim": "pop", "echo": True}},
             {"type": "label", "data": {"items": ["itel A300", "Redmi A5"]}}]
@@ -901,6 +917,8 @@ def keyword_check(fix):
         a0, a1 = _frame(f, 1, (108, 192), seek=0.0), _frame(f, 1, (108, 192), seek=1.1)
         if a0 is None or a1 is None or (a0 == a1).all():
             errs.append(f"{x['type']} {x['data'].get('anim', '')}: frame awal = akhir (tidak beranimasi)")
+        if x["type"] in ("photo_cards", "window") and (a1 is None or (a1[60:130, 20:90] > 40).any(axis=2).sum() < 1500):
+            errs.append(f"{x['type']}: gambar tidak terlihat")
         if x["data"].get("echo"):                         # gema merah lebar di luar huruf judul
             a2 = _frame(f, 1, (108, 192), seek=0.6)
             if a2 is None or (a2[:, :8, 0] > 25).sum() < 3:
@@ -959,7 +977,7 @@ def keyword_check(fix):
     info = ", ".join(f"{x['row']} {x['data'].get('anim', x['type'])}/{x['position']}" for x in shown)
     for e in errs:
         print("  keyword: " + e)
-    print(f"  judul kata kunci K2-K4b (konversi, validasi, posisi AI, scramble/stack/cta/gema/label, subtitle, SFX): "
+    print(f"  judul kata kunci K2-K4c (konversi, validasi, posisi AI, scramble/stack/cta/gema/label/kartu foto/jendela, subtitle, SFX): "
           f"{'OK' if not errs else 'GAGAL'}  [{info}]")
     return not errs
 
