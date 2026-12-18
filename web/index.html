@@ -246,7 +246,9 @@ summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
       <div class="inline"><label><input type="checkbox" id="gfx_on"> Motion graphic dari storyboard</label></div>
       <div class="inline"><label title="Mode Shorts: setiap kata VO tampil satu per satu (putih, kapital), disembunyikan saat grafis tampil. Juga menulis file .srt"><input type="checkbox" id="sub_on"> Subtitle per kata (Shorts)</label></div>
       <div class="inline"><label title="Teks layar storyboard jadi judul kuning tebal beranimasi (pop / zoom blur / geser silang); kata negatif jadi merah"><input type="checkbox" id="kw_on"> Judul kata kunci</label>
-        <label title="AI melihat B-roll tiap judul: taruh di area kosong dan miringkan sejajar tepi HP kalau jelas (1 panggilan AI per judul, disimpan)"><input type="checkbox" id="kw_place"> posisi ikut B-roll</label></div>
+        <label title="AI melihat B-roll tiap judul: taruh di area kosong dan miringkan sejajar tepi HP kalau jelas (1 panggilan AI per judul, disimpan)"><input type="checkbox" id="kw_place"> posisi ikut B-roll</label>
+        <label title="Judul merah (kata negatif) mendapat teks raksasa buram di belakangnya"><input type="checkbox" id="kw_echo"> gema judul merah</label>
+        <label title="Teks layar 'Follow' jadi tombol + kursor klik; nama akun tampil di atas tombol">akun Follow <input id="cta_handle" placeholder="@gwigwicom" style="width:9em"></label></div>
       <div class="hint">Field <code>graphic</code> / <code>onscreen_text</code> di storyboard dirender jadi klip transparan di V2.</div></div>
     <div class="row"><label>Transisi</label>
       <div><div class="inline" style="align-items:center">
@@ -552,7 +554,7 @@ function load(c){
   const z=c.zoom||{}; $("zoom_on").checked=!!z.enabled; $("zoom_ratio").value=String(z.ratio??0.3); $("zoom_amount").value=String(z.amount??0.08); $("zoom_dir").value=z.direction||"random";
   if(!$("zoom_ratio").value) $("zoom_ratio").value="0.3"; if(!$("zoom_amount").value) $("zoom_amount").value="0.08";
   const gx=c.graphics||{}, tx=c.transitions||{}, fx=c.sfx||{};
-  $("gfx_on").checked=!!gx.enabled; $("sub_on").checked=!!(c.captions||{}).enabled; $("kw_on").checked=gx.onscreen_style==="keyword"; $("kw_place").checked=!!gx.keyword_auto_place; $("tr_on").checked=!!tx.enabled; $("tr_freq").value=tx.frequency||"sedang";
+  $("gfx_on").checked=!!gx.enabled; $("sub_on").checked=!!(c.captions||{}).enabled; $("kw_on").checked=gx.onscreen_style==="keyword"; $("kw_place").checked=!!gx.keyword_auto_place; $("kw_echo").checked=!!gx.danger_echo; $("cta_handle").value=gx.cta_handle||""; $("tr_on").checked=!!tx.enabled; $("tr_freq").value=tx.frequency||"sedang";
   $("tr_ratio").value=tx.max_ratio==null?"":String(tx.max_ratio);
   $("tr_folder").value=tx.folder||""; $("sfx_on").checked=!!fx.enabled; $("sfx_folder").value=fx.folder||"";
   $("markers").checked=!!s.markers; $("include_broll_audio").checked=!!s.include_broll_audio; $("allow_reuse").checked=!!s.allow_reuse;
@@ -579,7 +581,7 @@ function collect(){
       output_dir:$("output_dir").value.trim(),sequence_name:$("sequence_name").value.trim()||"AutoCut",topic:$("topic").value.trim()},
     sequence:seq,
     zoom:{enabled:$("zoom_on").checked, ratio:+$("zoom_ratio").value, amount:+$("zoom_amount").value, direction:$("zoom_dir").value},
-    graphics:{enabled:$("gfx_on").checked, onscreen_style:$("kw_on").checked?"keyword":"classic", keyword_auto_place:$("kw_place").checked},
+    graphics:{enabled:$("gfx_on").checked, onscreen_style:$("kw_on").checked?"keyword":"classic", keyword_auto_place:$("kw_place").checked, danger_echo:$("kw_echo").checked, cta_handle:$("cta_handle").value.trim()},
     captions:{enabled:$("sub_on").checked},
     transitions:{enabled:$("tr_on").checked, frequency:$("tr_freq").value, max_ratio:$("tr_ratio").value===""?null:+$("tr_ratio").value, folder:$("tr_folder").value.trim()},
     sfx:{enabled:$("sfx_on").checked, folder:$("sfx_folder").value.trim()},

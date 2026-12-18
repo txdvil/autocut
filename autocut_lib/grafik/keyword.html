@@ -18,13 +18,17 @@
     box-shadow:0 .08em .25em rgba(0,0,0,.55);white-space:nowrap}
 .cd .l{-webkit-text-stroke:0;text-shadow:none}
 .sc{font-variant-numeric:tabular-nums}
+#echo{position:absolute;left:50%;top:50%;white-space:nowrap;font-weight:900;text-transform:uppercase;line-height:1;
+      opacity:.24;filter:blur(5px);pointer-events:none}
 </style>
 <script>
 const BASE = VERTICAL ? 230 : 160;
 const KW_COLOR = {accent: CFG.STYLE.keyword_color || '#FFE81A', danger: CFG.STYLE.danger || '#E8262B'};
 const ANIM = DATA.anim || 'pop';
 const ANGLE = +DATA.angle || 0;
-let lines = [], cards = [], scr = null;
+let lines = [], cards = [], scr = null, echo = null;
+// judul merah: teks raksasa buram di belakang (data.echo, default graphics.danger_echo), membesar pelan
+const ECHO = DATA.color === 'danger' && (DATA.echo ?? CFG.STYLE.danger_echo);
 const STEP = +DATA.step || 0.3;
 const SCR_T0 = DATA.from ? 0.35 : 0, SCR_LEN = 0.4;
 const GLYPH = 'ABCDEFGHJKLMNPRSTUVWXYZ0123456789#%?!';
@@ -43,9 +47,16 @@ function place() {
   if (ANGLE) z.mw = z.w - 24;            // teks miring: ukur kotak setelah diputar
   return z;
 }
-function setup() {
+function setup() { const r = setup0(); if (ECHO) r.anim = DUR; return r; }   // gema bergerak terus
+function setup0() {
   const col = KW_COLOR[DATA.color] || (String(DATA.color || '').startsWith('#') ? DATA.color : KW_COLOR.accent);
   const fam = `'${CFG.STYLE.keyword || 'Archivo Black'}','Archivo Black','Arial Black',var(--display)`;
+  if (ECHO) {
+    echo = document.createElement('div'); echo.id = 'echo';
+    echo.style.color = col; echo.style.fontFamily = fam;
+    echo.textContent = [DATA.text, DATA.sub].filter(Boolean).join(' ');
+    zone.insertBefore(echo, g);
+  }
   if (ANIM === 'stack') {
     const items = (DATA.items && DATA.items.length ? DATA.items : [DATA.text, DATA.sub].filter(Boolean)).map(String);
     g.innerHTML = `<div class="kw st" style="font-family:${fam}">` + items.map((x, i) =>
@@ -74,6 +85,11 @@ function setup() {
   return {anim: len + 0.05, preview: ANIM === 'slide_cross' ? 0.4 : 0};
 }
 function render(t) {
+  if (echo) {                                        // ukuran gema = 2,4x teks judul, melebar 1,0 -> 1,12
+    echo.style.fontSize = (parseFloat(getComputedStyle(g).fontSize) * 1.8) + "px";
+    echo.style.transform = `translate(-50%,-50%) scale(${lerp(1, 1.12, prog(t, 0, DUR))})`;
+    echo.style.opacity = 0.24 * easeOut(prog(t, 0, 0.15));
+  }
   const rot = ANGLE ? ` rotate(${ANGLE}deg)` : '';
   g.style.opacity = 1;
   if (ANIM === 'zoom_blur') {

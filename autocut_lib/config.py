@@ -55,6 +55,8 @@ DEFAULTS = {
         "font_keyword": "Archivo Black",   # judul keyword (K2); tidak terpasang -> Anton
         "keyword_color": "#FFE81A",
         "danger_color": "#E8262B",
+        "danger_echo": False,          # K4a: teks raksasa buram di belakang judul keyword merah
+        "cta_handle": "",              # K4a: nama akun di atas tombol FOLLOW, mis. "@gwigwicom"
     },
     "transitions": {
         "enabled": False,        # transisi video dari folder aset (lihat autocut_lib/transisi.py)

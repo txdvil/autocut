@@ -19,6 +19,7 @@ TYPES = {
     "box": (1, ["text"]),
     "pop_text": (1, ["text"]),
     "keyword": (1, ["text"]),
+    "cta": (1, []),
     "spec_card": (2, ["title", "lines"]),
     "compare_labels": (2, ["items"]),
     "bar_chart": (2, ["bars"]),
@@ -221,6 +222,12 @@ def from_onscreen_text(text, style="classic"):
         return None
     if style == "keyword":
         clean = text.replace("*", "")
+        m = re.match(r"(?i)\s*(follow|ikuti|subscribe|subs)\b\s*(@\S+)?", clean)
+        if m:                                             # "Follow @akun" = tombol ajakan + kursor klik (K4a)
+            data = {"text": "SUBSCRIBE" if m.group(1).lower().startswith("sub") else "FOLLOW"}
+            if m.group(2):
+                data["handle"] = m.group(2)
+            return {"type": "cta", "data": data, "position": "bottom", "converted": True}
         morph = [p.strip() for p in re.split(r"\s*(?:->|→)\s*", clean) if p.strip()]
         parts = [p.strip() for p in re.split(r"\s*/\s*|\n", clean) if p.strip()]
         if len(morph) == 2:                               # "3JUTAAN -> AMAN?" = huruf diacak berubah jadi kata baru

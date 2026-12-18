@@ -1,0 +1,54 @@
+<!-- cta (K4a): tombol ajakan (FOLLOW) + kursor yang bergerak lalu mengeklik; setelah klik teks berganti.
+     data: {text?: "FOLLOW", handle?: "@akun" (default graphics.cta_handle), done?: "✓ FOLLOWING", click?: detik}
+     0-0,15 tombol muncul · 0,2-0,55 kursor masuk dari kanan bawah · klik di 0,7 dtk (tombol mengecil, riak) ·
+     setelah klik tombol abu-abu + teks done. -->
+<style>
+#cta{display:flex;flex-direction:column;align-items:center;gap:.22em}
+#hd{font-family:var(--text);font-weight:800;font-size:.42em;color:#fff;letter-spacing:.02em;
+    text-shadow:0 .06em .25em rgba(0,0,0,.7);-webkit-text-stroke:.05em rgba(8,8,10,.85);paint-order:stroke fill}
+#bt{position:relative;font-family:var(--text);font-weight:900;font-size:.62em;color:#fff;letter-spacing:.06em;
+    background:var(--accent);border-radius:999px;padding:.38em 1.25em .42em;white-space:nowrap;
+    box-shadow:0 .1em .35em rgba(0,0,0,.5)}
+#rp{position:absolute;left:50%;top:50%;width:1em;height:1em;margin:-.5em 0 0 -.5em;border-radius:50%;
+    border:.08em solid #fff;opacity:0}
+#cur{position:absolute;width:1.15em;height:1.15em;pointer-events:none;filter:drop-shadow(0 .05em .12em rgba(0,0,0,.6))}
+</style>
+<script>
+const BASE = VERTICAL ? 230 : 170;
+const CLICK = +DATA.click || 0.7;
+let bt, cur, rp, lab;
+function setup() {
+  const text = String(DATA.text || 'FOLLOW').toUpperCase();
+  const handle = DATA.handle ?? CFG.STYLE.cta_handle ?? '';
+  const done = DATA.done || ('✓ ' + (text === 'FOLLOW' ? 'FOLLOWING' : text));
+  g.innerHTML = `<div id="cta">${handle ? `<div id="hd">${esc(handle)}</div>` : ''}
+    <div id="bt"><span id="lab">${esc(text)}</span><div id="rp"></div>
+    <svg id="cur" viewBox="0 0 24 24"><path d="M3 2 L3 20 L8 15.5 L11.5 22.5 L14.6 21 L11.2 14.2 L18 14.2 Z"
+      fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg></div></div>`;
+  bt = document.getElementById('bt'); cur = document.getElementById('cur');
+  rp = document.getElementById('rp'); lab = document.getElementById('lab');
+  lab.dataset.a = text; lab.dataset.b = done;
+  return {anim: CLICK + 0.35, preview: CLICK + 0.3};
+}
+function render(t) {
+  g.style.opacity = 1;
+  const p = easeOut(prog(t, 0, 0.15));
+  g.style.transform = `scale(${lerp(0.6, 1, p)})`;
+  g.style.opacity = clamp(t * FPS / 2 + 0.5);
+  // kursor: dari kanan bawah ke 70% lebar tombol, tekan saat klik
+  const m = easeOut(prog(t, 0.2, CLICK - 0.35));
+  const press = t >= CLICK && t < CLICK + 0.09 ? 0.82 : 1;
+  cur.style.left = `calc(${lerp(130, 68, m)}% )`;
+  cur.style.top = `${lerp(190, 55, m)}%`;
+  cur.style.opacity = t < 0.2 ? 0 : 1;
+  cur.style.transform = `scale(${press})`;
+  const k = prog(t, CLICK, 0.12);                          // tombol mengecil lalu kembali
+  bt.style.transform = `scale(${t >= CLICK ? lerp(0.9, 1, easeOut(k)) : 1})`;
+  const after = t >= CLICK + 0.04;
+  bt.style.background = after ? '#3A3A3E' : '';
+  lab.textContent = after ? lab.dataset.b : lab.dataset.a;
+  const r = prog(t, CLICK, 0.3);                           // riak
+  rp.style.opacity = t >= CLICK && r < 1 ? (1 - r) * 0.9 : 0;
+  rp.style.transform = `scale(${lerp(0.5, 6, easeOut(r))})`;
+}
+</script>

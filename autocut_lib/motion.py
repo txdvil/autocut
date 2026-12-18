@@ -235,7 +235,9 @@ def style(gcfg):
             "text": gcfg.get("font_text") or "Inter",
             "keyword": gcfg.get("font_keyword") or "Archivo Black",
             "keyword_color": gcfg.get("keyword_color") or "#FFE81A",
-            "danger": gcfg.get("danger_color") or "#E8262B"}
+            "danger": gcfg.get("danger_color") or "#E8262B",
+            "cta_handle": gcfg.get("cta_handle") or "",
+            "danger_echo": bool(gcfg.get("danger_echo"))}
 
 
 # ------------------------------------------------------------------ halaman template

@@ -1,6 +1,6 @@
 # Rancangan: subtitle kinetik + judul kata kunci beranimasi + SFX (Shorts)
 
-Status: **K1 selesai (v0.9.29), K2 + SFX K3 dasar selesai (v0.9.30), scramble/stack (v0.9.31)**; K4 belum. Referensi: Short gaya review HP (55 dtk, 720x1280, 30 fps), dianalisis
+Status: **K1 selesai (v0.9.29), K2 + SFX K3 dasar selesai (v0.9.30), scramble/stack (v0.9.31), K4a (v0.9.32)**; K4b label objek & K4c kartu foto/bingkai belum. Referensi: Short gaya review HP (55 dtk, 720x1280, 30 fps), dianalisis
 frame per frame + audio (tidak disimpan di repo). Tujuannya meniru *jenis* gayanya, bukan desain channel itu.
 
 ## 1. Hasil analisis video contoh
@@ -97,6 +97,14 @@ puncak di `sfx.KEY_ANIM` (pop 0, zoom_blur 0,17, slide_cross 0,4 dtk).
 Subtitle per kata: tanpa bunyi. Level sama `level_db_graphics` (−15 dB) + nada VO yang sudah ada.
 **Aset yang perlu Anda tambah** (subfolder di `Aset\sfx\`): `swish\` (whoosh pendek ≤0,3 dtk), `impact\`,
 `glitch\`; `popclicktick\` sudah ada.
+
+### K4a (v0.9.32)
+- Tipe `cta` (`grafik/cta.html`): tombol pil warna aksen "FOLLOW" (`data.text`), nama akun di atasnya
+  (`data.handle`, default `graphics.cta_handle`), kursor masuk dari kanan bawah, klik di `data.click` (0,7 dtk):
+  tombol mengecil, riak, lalu abu-abu "✓ FOLLOWING" (`data.done`). onscreen_text "Follow @akun" / "Subscribe"
+  (gaya keyword) → cta di posisi bawah. SFX `cta` → click/pop tepat di klik.
+- Gema judul merah: `graphics.danger_echo` (default mati) atau `data.echo` → teks judul 1,8× ukuran, buram 5 px,
+  opasitas 24%, melebar 1→1,12 sepanjang durasi (semua frame dirender).
 
 ### K4 (nanti, opsional)
 Label di atas objek (2 HP berdampingan, posisi dari vision), tumpukan kartu foto sampel kamera, bingkai jendela,

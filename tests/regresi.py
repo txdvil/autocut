@@ -882,15 +882,28 @@ def keyword_check(fix):
     from autocut_lib import motion as M
     kd = os.path.join(WORK, "keyword", "anim")
     its = []
-    for i, d in enumerate([{"text": "AMAN?", "from": "3 JUTAAN", "anim": "scramble"}, st_g["data"]]):
-        gg, e = G.validate(f"K{i}", {"type": "keyword", "data": d})
+    c = G.from_onscreen_text("Follow @gwigwicom", "keyword")
+    if c != {"type": "cta", "data": {"text": "FOLLOW", "handle": "@gwigwicom"}, "position": "bottom", "converted": True} \
+            or G.from_onscreen_text("Follow", "classic")["type"] != "pop_text":
+        errs.append(f"konversi cta: {c}")
+    if X.key_offset({"type": "cta", "data": {}}) != 0.7:
+        errs.append("kunci SFX cta")
+    raws = [{"type": "keyword", "data": {"text": "AMAN?", "from": "3 JUTAAN", "anim": "scramble"}},
+            {"type": "keyword", "data": st_g["data"]}, c,
+            {"type": "keyword", "data": {"text": "LEMOT", "color": "danger", "anim": "pop", "echo": True}}]
+    for i, raw in enumerate(raws):
+        gg, e = G.validate(f"K{i}", raw)
         its.append({"row": f"K{i}", "status": "ok", "start": 0, "dur": 1.2, "start_frame": 0, "end_frame": 30,
                     "position": "top", **gg})
     for x in M.render_graphics({"graphics": {}}, its, 1080, 1920, 25, kd):
         f = os.path.join(kd, x["file"])
         a0, a1 = _frame(f, 1, (108, 192), seek=0.0), _frame(f, 1, (108, 192), seek=1.1)
         if a0 is None or a1 is None or (a0 == a1).all():
-            errs.append(f"{x['data']['anim']}: frame awal = akhir (tidak beranimasi)")
+            errs.append(f"{x['type']} {x['data'].get('anim', '')}: frame awal = akhir (tidak beranimasi)")
+        if x["data"].get("echo"):                         # gema merah lebar di luar huruf judul
+            a2 = _frame(f, 1, (108, 192), seek=0.6)
+            if a2 is None or (a2[:, :8, 0] > 25).sum() < 3:
+                errs.append("gema danger tidak terlihat di tepi frame")
     rd = os.path.join(WORK, "keyword", "short")
     out = run(ROOT, "short", rd, fix, extra={
         "graphics": {"enabled": True, "onscreen_style": "keyword", "keyword_auto_place": True},
@@ -924,7 +937,7 @@ def keyword_check(fix):
     info = ", ".join(f"{x['row']} {x['data']['anim']}/{x['position']}" for x in shown)
     for e in errs:
         print("  keyword: " + e)
-    print(f"  judul kata kunci K2 (konversi, validasi, posisi AI, render alpha, subtitle, SFX): "
+    print(f"  judul kata kunci K2-K4a (konversi, validasi, posisi AI, scramble/stack/cta/gema, subtitle, SFX): "
           f"{'OK' if not errs else 'GAGAL'}  [{info}]")
     return not errs
 
